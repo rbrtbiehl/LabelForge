@@ -112,8 +112,119 @@ public class Main extends Activity {
    export=null;
   }
  }
+ static final String REPOSITORY="rbrtbiehl/LabelForge";
+ static final String APK="application/vnd.android.package-archive";
+ static final Uri UPDATE_URI=Uri.parse("content://org.labelforge.studio.update/LabelForge.apk");
+ static File updateFile(Context context){return new File(context.getCacheDir(),"LabelForge.apk");}
+ public static class UpdateFile extends ContentProvider {
+  public boolean onCreate(){return true;}
+  public String getType(Uri u){return UPDATE_URI.equals(u)?APK:null;}
+  public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{
+   if(!UPDATE_URI.equals(u)||!"r".equals(mode))throw new FileNotFoundException();
+   return ParcelFileDescriptor.open(updateFile(getContext()),ParcelFileDescriptor.MODE_READ_ONLY);
+  }
+  public android.database.Cursor query(Uri u,String[] projection,String selection,String[] args,String sort){
+   if(!UPDATE_URI.equals(u))return null;
+   String[] columns=projection==null?new String[]{"_display_name","_size"}:projection;
+   android.database.MatrixCursor cursor=new android.database.MatrixCursor(columns);
+   android.database.MatrixCursor.RowBuilder row=cursor.newRow();
+   for(String col:columns){
+    if("_display_name".equals(col))row.add("LabelForge.apk");
+    else if("_size".equals(col))row.add(updateFile(getContext()).length());
+    else row.add(null);
+   }
+   return cursor;
+  }
+  public Uri insert(Uri u,ContentValues v){throw new UnsupportedOperationException();}
+  public int delete(Uri u,String s,String[] a){throw new UnsupportedOperationException();}
+  public int update(Uri u,ContentValues v,String s,String[] a){throw new UnsupportedOperationException();}
+ }
+ static void fetch(String address,OutputStream out,int max)throws IOException{
+  java.net.URL url=new java.net.URL(address);
+  for(int i=0;i<4;i++){
+   if(!"https".equals(url.getProtocol())||!Arrays.asList("api.github.com","github.com","release-assets.githubusercontent.com").contains(url.getHost()))throw new IOException();
+   java.net.HttpURLConnection conn=(java.net.HttpURLConnection)url.openConnection();
+   try{
+    conn.setRequestProperty("User-Agent","LabelForge");
+    conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(10000);conn.setReadTimeout(20000);
+    int status=conn.getResponseCode();
+    if(status>=300&&status<400){url=new java.net.URL(url,conn.getHeaderField("Location"));continue;}
+    if(status!=200)throw new IOException();
+    try(InputStream in=conn.getInputStream()){
+     byte[] buf=new byte[8192];int count;
+     while((count=in.read(buf))!=-1){
+      max-=count;if(max<0)throw new IOException();
+      out.write(buf,0,count);
+     }
+    }
+    return;
+   }finally{conn.disconnect();}
+  }
+  throw new IOException();
+ }
+ static JSONObject latestRelease()throws Exception{
+  ByteArrayOutputStream output=new ByteArrayOutputStream();
+  fetch("https://api.github.com/repos/"+REPOSITORY+"/releases/latest",output,524288);
+  JSONObject data=new JSONObject(output.toString("UTF-8"));
+  if(data.optBoolean("draft")||data.optBoolean("prerelease"))throw new IOException();
+  return data;
+ }
+ boolean installing=false;
+ void downloadApk(String tag)throws Exception{
+  if(!tag.matches("v[0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}"))throw new IOException();
+  JSONObject data=latestRelease();
+  if(!tag.equals(data.getString("tag_name")))throw new IOException();
+  String name="LabelForge-"+tag.substring(1)+".apk",digest="";
+  JSONArray assets=data.getJSONArray("assets");
+  for(int i=0;i<assets.length();i++){
+   JSONObject asset=assets.getJSONObject(i);
+   if(name.equals(asset.getString("name")))digest=asset.getString("digest");
+  }
+  File tmp=File.createTempFile("update",".apk",getCacheDir());
+  try{
+   java.security.MessageDigest sha=java.security.MessageDigest.getInstance("SHA-256");
+   try(OutputStream out=new java.security.DigestOutputStream(new FileOutputStream(tmp),sha)){
+    fetch("https://github.com/"+REPOSITORY+"/releases/download/"+tag+"/"+name,out,64*1024*1024);
+   }
+   StringBuilder actual=new StringBuilder("sha256:");
+   for(byte b:sha.digest())actual.append(String.format(Locale.ROOT,"%02x",b&255));
+   if(!digest.equals(actual.toString()))throw new IOException();
+   PackageManager pm=getPackageManager();
+   android.content.pm.PackageInfo next=pm.getPackageArchiveInfo(tmp.getPath(),PackageManager.GET_SIGNATURES);
+   android.content.pm.PackageInfo current=pm.getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
+   if(next==null||!getPackageName().equals(next.packageName)||!tag.equals("v"+next.versionName)
+      ||next.versionCode<=current.versionCode||current.signatures==null||current.signatures.length==0
+      ||!Arrays.equals(current.signatures,next.signatures)||!tmp.renameTo(updateFile(this)))throw new IOException();
+  }finally{tmp.delete();}
+ }
+ void installerResult(String msg){
+  installing=false;
+  if(!isDestroyed())web.evaluateJavascript("installerResult("+JSONObject.quote(msg)+")",null);
+ }
+ void prepareInstall(String tag){
+  if(installing||isDestroyed())return;
+  if(busy){installerResult("Finish printing before updating.");return;}
+  if(!getPackageManager().canRequestPackageInstalls()){
+   installerResult("Allow installs from LabelForge in Android settings, then tap Install again.");
+   try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}
+   catch(Exception e){installerResult("Installation unavailable. Use GitHub Releases.");}
+   return;
+  }
+  installing=true;
+  new Thread(()->{
+   try{downloadApk(tag);}
+   catch(Exception e){h.post(()->installerResult("Could not verify the APK. Check GitHub Releases."));return;}
+   h.post(()->{
+    if(busy||!hasWindowFocus()||isDestroyed()){installerResult("Return to the editor after printing and try again.");return;}
+    try{
+     startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(UPDATE_URI,APK).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+     installerResult("Confirm in the Android installer.");
+    }catch(Exception e){installerResult("No installer available. Use GitHub Releases.");}
+   });
+  }).start();
+ }
  public class Bridge{
-  private static final String REPOSITORY="rbrtbiehl/LabelForge";
+  @JavascriptInterface public void installUpdate(String tag){h.post(()->prepareInstall(tag));}
   @JavascriptInterface public void releases(){
    h.post(()->{
     try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+REPOSITORY+"/releases")));}
@@ -123,25 +234,7 @@ public class Main extends Activity {
   @JavascriptInterface public void updates(int token){
    new Thread(()->{
     String version="";
-    java.net.HttpURLConnection conn=null;
-    try{
-     java.net.URL url=new java.net.URL("https://api.github.com/repos/"+REPOSITORY+"/releases/latest");
-     conn=(java.net.HttpURLConnection)url.openConnection();
-     conn.setRequestProperty("User-Agent","LabelForge");
-     conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(10000);conn.setReadTimeout(10000);
-     if(conn.getResponseCode()==200){
-      try(InputStream in=conn.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
-       byte[] buf=new byte[8192];int count;
-       while((count=in.read(buf))!=-1){
-        if(output.size()+count>524288)throw new IOException();
-        output.write(buf,0,count);
-       }
-       JSONObject data=new JSONObject(output.toString("UTF-8"));
-       if(!data.optBoolean("draft")&&!data.optBoolean("prerelease"))version=data.optString("tag_name","");
-      }
-     }
-    }catch(Exception ignored){}
-    finally{if(conn!=null)conn.disconnect();}
+    try{version=latestRelease().getString("tag_name");}catch(Exception ignored){}
     String js="updateResult("+token+","+JSONObject.quote(version)+")";
     h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
    }).start();

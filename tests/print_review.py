@@ -40,7 +40,7 @@ with sync_playwright() as p:
  E("$('#reviewConnect').click();$('#send').click()")
  assert E("batches[1].length===6&&batches[1][0]===batches[1][2]&&batches[1][2]!==batches[1][3]&&batches[1][3]===batches[1][5]")
  E("review();modal.close();checkUpdates()")
- for v,msg in [('v1.0.0','latest stable'),('v1.10.2','Update available'),('v0.9.0','newer'),('','Could not'),('v2.1.0-beta','Could not')]:
+ for v,msg in [('v1.0.1','latest stable'),('v1.10.2','Update available'),('v0.9.0','newer'),('','Could not'),('v2.1.0-beta','Could not')]:
   assert msg in E("v=>{updateResult(req,v);return $('#updateStatus').textContent}",v)
  assert E("batches.length===2")
  assert not errors,errors

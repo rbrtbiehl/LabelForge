@@ -1,4 +1,4 @@
-# LabelForge 1.0.0 · Linux Mint and Android
+# LabelForge 1.0.1 · Linux Mint and Android
 
 Design monochrome labels on Linux and Android. Preview layers, artwork, QR codes and CSV batches offline. Printing requires a compatible Phomemo P12. The optional AI feature uses a local Ollama service.
 
@@ -12,7 +12,10 @@ Run ./LabelForge from the extracted source folder on Linux, or install the .deb 
 
 Print opens a review window. Use the minus and plus controls or enter a quantity. For batches, this means copies of each row or sequence number. The review shows the total label count and artwork length before feed. A single request is limited to 50 labels. The control starts with the Batch setting and affects this request only. Connecting, changing quantity and closing the window never send a job. Check the total before choosing Send. Recent requests remember the quantity used.
 
-Studio tools → Check for updates asks GitHub for the latest stable tag only when you select it. No design, Bluetooth address or prompt is included. GitHub receives the normal network request. Open Releases to download the appropriate installer. Back up your library first. Use the same installation method and location to retain access to local storage. No automatic download or installation runs.
+LabelForge checks GitHub for the latest stable release in the background each time the editor opens. Offline or up-to-date launches stay quiet. To disable this or check manually, open **Studio tools → Check for updates**. GitHub receives the network request including your IP address. No designs, printer addresses or AI prompts are sent.
+
+Choose **Later** to skip this launch. **Install** downloads the matching package, checks its SHA-256 against GitHub release metadata and opens your system installer for confirmation. Save work and back up your library first. Android checks the app ID, signing certificate and version code and may ask you to allow installs from LabelForge. On Debian-based Linux use a graphical .deb installer and reopen the app after installation. Source installations need to switch to the system launcher after installing the package. The 1.0.0 app needs a one-time manual upgrade from Releases to enable these checks.
+
 
 ## New collections
 

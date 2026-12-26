@@ -10,7 +10,7 @@ from p12 import Printer, transmit, validate
 HOME = (Path(__file__).resolve().parents[1]/'assets/index.html').as_uri()
 BRIDGE = """
 const post=(action,...args)=>window.webkit.messageHandlers.forge.postMessage(JSON.stringify([action,...args]));
-window.Forge={linux:true,updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
+window.Forge={linux:true,installUpdate:v=>post("installUpdate",v),updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
  print:data=>post('print',data),save:(data,png)=>post('save',data,png)};
 """
 
@@ -21,6 +21,7 @@ class Studio(Gtk.Application):
         self.cancel = threading.Event()
         self.pending = self.sending = False
         self.log = []
+        self.installing = False
 
     def do_activate(self):
         if self.get_active_window():
@@ -107,6 +108,27 @@ class Studio(Gtk.Application):
                 js='updateResult(...'+json.dumps([args[0],updates.latest()])+')'
                 GLib.idle_add(self.view.evaluate_javascript,js,-1,None,None,None,None,None)
             threading.Thread(target=check,daemon=True).start()
+        elif action=='installUpdate' and not self.installing:
+            self.installing=True
+            def ready(uri):
+                self.installing=False
+                message='Could not verify the update. Check GitHub Releases.'
+                if self.pending:
+                    message='Finish the printer operation and try again.'
+                elif uri:
+                    try:
+                        Gtk.show_uri_on_window(self.win,uri,0)
+                        message='Confirm in the package installer, then reopen LabelForge.'
+                    except GLib.Error:
+                        message='No package installer found. Download the .deb from Releases.'
+                self.view.evaluate_javascript('installerResult('+json.dumps(message)+')',-1,None,None,None,None,None)
+            def download():
+                try:
+                    uri=updates.download(args[0])
+                except Exception:
+                    uri=None
+                GLib.idle_add(ready,uri)
+            threading.Thread(target=download,daemon=True).start()
         elif action=='releases':
             try:
                 Gtk.show_uri_on_window(self.win,updates.RELEASES,0)
