@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LabelForge
+Comment=Design and print Phomemo P12 tape labels
+Exec=/usr/bin/labelforge
+Icon=labelforge
+Terminal=false
+Categories=Graphics;Utility;

@@ -1,0 +1,278 @@
+package org.labelforge.studio;
+import android.app.*;
+import android.bluetooth.*;
+import android.bluetooth.le.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.*;
+import android.webkit.*;
+import android.widget.*;
+import android.view.*;
+import java.util.*;
+import java.io.*;
+import org.json.*;
+
+public class Main extends Activity {
+ WebView web;
+ Handler h=new Handler(Looper.getMainLooper());
+ ValueCallback<Uri[]> picker;
+ byte[] export;
+ BluetoothLeScanner scanner;
+ BluetoothGatt link;
+ volatile BluetoothSocket serial;
+ boolean pairedMode=false, serialReady=false;
+ boolean connected(){return tx!=null||serialReady;}
+ void paired(BluetoothAdapter a){
+  ArrayList<BluetoothDevice> devices=new ArrayList<>();
+  ArrayList<String> labels=new ArrayList<>();
+  for(BluetoothDevice dev:a.getBondedDevices()){
+   if(dev.getType()==BluetoothDevice.DEVICE_TYPE_LE || !isP12(dev.getName()))continue;
+   devices.add(dev);labels.add(dev.getName()+" • "+dev.getAddress().substring(12));
+  }
+  if(devices.isEmpty()){update("No paired Classic devices. Try Connect P12.");return;}
+  new AlertDialog.Builder(this).setTitle("Choose paired P12 only").setItems(labels.toArray(new String[0]),(dialog,n)->{
+   try{
+    BluetoothSocket sock=devices.get(n).createRfcommSocketToServiceRecord(java.util.UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"));
+    serial=sock;arm();update("Connecting Classic…");
+    new Thread(()->{try{
+     sock.connect();
+     h.post(()->{if(serial==sock){h.removeCallbacks(timeout);serialReady=true;update("Connected • Classic SPP • print unverified");}});
+    }catch(IOException e){h.post(()->{if(serial==sock)close("Classic connection failed");});}}).start();
+   }catch(IOException e){close("Classic unavailable");}
+  }).setNegativeButton("Cancel",null).show();
+ }
+ void sendSerial(){
+  BluetoothSocket sock=serial;
+  ArrayDeque<byte[]> work=new ArrayDeque<>(packets);packets.clear();
+  new Thread(()->{
+   try{
+    OutputStream stream=sock.getOutputStream();
+    while(!work.isEmpty()&&sock==serial){
+     byte[] data=work.remove();
+     if(data.length==0){Thread.sleep(2600);continue;}
+     stream.write(data);stream.flush();
+     if(data.length<20)Thread.sleep(100);
+    }
+    h.post(()->{if(sock==serial){busy=false;web.setKeepScreenOn(false);update("Sent via Classic • check printed tape");}});
+   }catch(Exception e){h.post(()->{if(sock==serial)close("Classic write failed");});}
+  }).start();
+ }
+ BluetoothGattCharacteristic tx;
+ ArrayList<BluetoothDevice> found=new ArrayList<>();
+ ArrayAdapter<String> names;
+ AlertDialog list;
+ ArrayDeque<byte[]> packets=new ArrayDeque<>();
+ boolean busy,waiting;
+ String log="";
+ static final String HOME="https://forge.invalid/";
+ void update(String msg){
+  log=(log+"\n"+msg); if(log.length()>4000)log=log.substring(log.length()-4000);
+  web.evaluateJavascript("window.stateBLE&&stateBLE("+JSONObject.quote(msg)+","+connected()+","+busy+","+JSONObject.quote(log)+")",null);
+ }
+ public void onCreate(Bundle b){
+  super.onCreate(b);
+  web=new WebView(this);
+  setContentView(web);
+  if(Build.VERSION.SDK_INT>=30){
+   web.setOnApplyWindowInsetsListener((v,i)->{
+    android.graphics.Insets s=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+    v.setPadding(s.left,s.top,s.right,s.bottom);return WindowInsets.CONSUMED;
+   });
+  }
+  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
+  s.setAllowFileAccess(false);s.setAllowContentAccess(false);
+  web.setWebViewClient(new WebViewClient(){
+   public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+   public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
+    String u=r.getUrl().toString();
+    if(u.startsWith(HOME)&&u.substring(HOME.length()).matches("[A-Za-z0-9._-]+")){
+     String f=u.substring(HOME.length());
+     String type=f.endsWith(".js")?"application/javascript":f.endsWith(".woff2")?"font/woff2":f.endsWith(".css")?"text/css":"text/html";
+     try{return new WebResourceResponse(type,"UTF-8",getAssets().open(f));}catch(Exception ignored){}
+    }
+    return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+   }
+  });
+  web.setWebChromeClient(new WebChromeClient(){
+   public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> c,FileChooserParams p){
+    if(picker!=null)picker.onReceiveValue(null);picker=c;
+    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),1);return true;
+   }
+  });
+  web.addJavascriptInterface(new Bridge(),"Forge");
+  web.loadUrl(HOME+"index.html");
+ }
+ protected void onActivityResult(int code,int result,Intent i){
+  super.onActivityResult(code,result,i);
+  Uri u=result==RESULT_OK&&i!=null?i.getData():null;
+  if(code==1&&picker!=null){picker.onReceiveValue(u==null?null:new Uri[]{u});picker=null;}
+  if(code==2){
+   if(u!=null)try(OutputStream o=getContentResolver().openOutputStream(u)){o.write(export);update("File saved");}catch(Exception e){update("Save failed");}
+   export=null;
+  }
+ }
+ public class Bridge{
+  private static final String REPOSITORY="rbrtbiehl/LabelForge";
+  @JavascriptInterface public void releases(){
+   h.post(()->{
+    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+REPOSITORY+"/releases")));}
+    catch(ActivityNotFoundException e){Toast.makeText(Main.this,"No web browser available",Toast.LENGTH_LONG).show();}
+   });
+  }
+  @JavascriptInterface public void updates(int token){
+   new Thread(()->{
+    String version="";
+    java.net.HttpURLConnection conn=null;
+    try{
+     java.net.URL url=new java.net.URL("https://api.github.com/repos/"+REPOSITORY+"/releases/latest");
+     conn=(java.net.HttpURLConnection)url.openConnection();
+     conn.setRequestProperty("User-Agent","LabelForge");
+     conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(10000);conn.setReadTimeout(10000);
+     if(conn.getResponseCode()==200){
+      try(InputStream in=conn.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+       byte[] buf=new byte[8192];int count;
+       while((count=in.read(buf))!=-1){
+        if(output.size()+count>524288)throw new IOException();
+        output.write(buf,0,count);
+       }
+       JSONObject data=new JSONObject(output.toString("UTF-8"));
+       if(!data.optBoolean("draft")&&!data.optBoolean("prerelease"))version=data.optString("tag_name","");
+      }
+     }
+    }catch(Exception ignored){}
+    finally{if(conn!=null)conn.disconnect();}
+    String js="updateResult("+token+","+JSONObject.quote(version)+")";
+    h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
+   }).start();
+  }
+  @JavascriptInterface public void ai(int id,String payload){
+   new Thread(()->{
+    String result="",error="";
+    java.net.HttpURLConnection conn=null;
+    try{
+     boolean generate=!payload.isEmpty();
+     if(generate && new JSONObject(payload).getString("model").toLowerCase(Locale.ROOT).contains("cloud"))
+      throw new IOException("Local models only");
+     java.net.URL url=new java.net.URL("http://127.0.0.1:11434/api/"+(generate?"generate":"tags"));
+     conn=(java.net.HttpURLConnection)url.openConnection(java.net.Proxy.NO_PROXY);
+     conn.setInstanceFollowRedirects(false);
+     conn.setConnectTimeout(4000);conn.setReadTimeout(120000);
+     if(generate){
+      conn.setDoOutput(true);
+      conn.setRequestProperty("Content-Type","application/json");
+      try(OutputStream out=conn.getOutputStream()){out.write(payload.getBytes("UTF-8"));}
+     }
+     if(conn.getResponseCode()!=200)throw new IOException("Model unavailable");
+     try(InputStream in=conn.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+      byte[] chunk=new byte[8192];int count;
+      while((count=in.read(chunk))!=-1){
+       if(output.size()+count>1048576)throw new IOException("Response too large");
+       output.write(chunk,0,count);
+      }
+      result=output.toString("UTF-8");
+     }
+    }catch(Exception e){error="Start local Ollama or use the desktop USB connection on port 11434. "+e.getMessage();}
+    finally{if(conn!=null)conn.disconnect();}
+    String js="aiReply("+id+","+JSONObject.quote(result)+","+JSONObject.quote(error)+")";
+    h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
+   }).start();
+  }
+  @JavascriptInterface public void connect(){h.post(()->{if(!busy){if(link!=null||serial!=null)close("Disconnected");else{pairedMode=false;scan();}}});}
+  @JavascriptInterface public void classic(){h.post(()->{if(!busy){close("Classic mode");pairedMode=true;scan();}});}
+  @JavascriptInterface public void stop(){h.post(()->close("Stopped. Power cycle printer before retrying."));}
+  @JavascriptInterface public void save(String data,boolean png){h.post(()->{
+   if(export!=null)return;
+   export=android.util.Base64.decode(data,0);
+   startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(png?"image/png":"application/json").putExtra(Intent.EXTRA_TITLE,png?"Label.png":"LabelForge.json"),2);
+  });}
+  @JavascriptInterface public void print(String data){h.post(()->send(data));}
+ }
+ boolean isP12(String name){return name!=null&&java.util.regex.Pattern.compile("(?i)(?<![a-z0-9])P12(?![0-9])").matcher(name).find();}
+ void scan(){
+  String[] perms=Build.VERSION.SDK_INT>=31?new String[]{"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"}:new String[]{"android.permission.ACCESS_FINE_LOCATION"};
+  for(String p:perms)if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED){requestPermissions(perms,3);return;}
+  BluetoothAdapter a=getSystemService(BluetoothManager.class).getAdapter();
+  if(a==null||!a.isEnabled()){update("Turn Bluetooth on, then tap Connect");return;}
+  if(pairedMode){paired(a);return;}
+  scanner=a.getBluetoothLeScanner();if(scanner==null){update("BLE unavailable");return;}
+  found.clear();names=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
+  list=new AlertDialog.Builder(this).setTitle("Select your P12 • scanning").setAdapter(names,(dialog,n)->open(found.get(n))).setNegativeButton("Cancel",null).create();
+  list.setOnDismissListener(d->endScan());list.show();
+  scanner.startScan(cb);h.postDelayed(timeoutScan,12000);
+ }
+ Runnable timeoutScan=()->{endScan();if(list!=null)list.setTitle(found.size()==0?"No devices • close Print Master and retry":"Select your P12");};
+ void endScan(){h.removeCallbacks(timeoutScan);if(scanner!=null){scanner.stopScan(cb);scanner=null;}}
+ public void onRequestPermissionsResult(int n,String[] p,int[] r){
+  if(r.length==0)return;
+  for(int i:r)if(i!=0){update("Bluetooth permission required to scan");return;}scan();
+ }
+ ScanCallback cb=new ScanCallback(){
+  public void onScanFailed(int e){update("Scan failed "+e);if(list!=null)list.dismiss();}
+  public void onScanResult(int type,ScanResult r){
+   BluetoothDevice d=r.getDevice();if(scanner==null||found.contains(d))return;
+   String name=r.getScanRecord()==null?null:r.getScanRecord().getDeviceName();if(name==null)name=d.getName();
+   if(!isP12(name))return;
+   found.add(d);names.add((name==null?"Unnamed":name)+" • "+d.getAddress().substring(12)+"  "+r.getRssi()+" dBm");
+  }
+ };
+ Runnable timeout=()->close("Bluetooth timeout. Check printer and reconnect.");
+ void arm(){h.removeCallbacks(timeout);h.postDelayed(timeout,12000);}
+ void close(String reason){
+  h.removeCallbacks(timeout);h.removeCallbacks(pump);packets.clear();waiting=busy=false;tx=null;serialReady=false;
+  BluetoothSocket old=serial;serial=null;if(old!=null)try{old.close();}catch(IOException ignored){}
+  if(link!=null){link.close();link=null;}web.setKeepScreenOn(false);update(reason);
+ }
+ void open(BluetoothDevice d){
+  endScan();update("Connecting…");link=d.connectGatt(this,false,gatt,BluetoothDevice.TRANSPORT_LE);arm();
+ }
+ BluetoothGattCallback gatt=new BluetoothGattCallback(){
+  public void onConnectionStateChange(BluetoothGatt g,int status,int s){h.post(()->{
+   if(g!=link)return;
+   if(status!=0||s==0)close("Disconnected • "+status);else if(s==2&&!g.discoverServices())close("Discovery failed");
+  });}
+  public void onServicesDiscovered(BluetoothGatt g,int status){h.post(()->{
+   if(g!=link)return;h.removeCallbacks(timeout);
+   for(BluetoothGattService s:g.getServices()){
+    log+="\nService "+s.getUuid();
+    for(BluetoothGattCharacteristic c:s.getCharacteristics()){
+     log+="\n  "+c.getUuid()+" flags "+c.getProperties();
+     if(s.getUuid().toString().equals("0000ff00-0000-1000-8000-00805f9b34fb")&&c.getUuid().toString().equals("0000ff02-0000-1000-8000-00805f9b34fb")&&(c.getProperties()&12)!=0)tx=c;
+    }
+   }
+   if(status!=0||tx==null)close("Unknown profile • see Bluetooth log");else update("Connected • FF02 • print unverified");
+  });}
+  public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int status){h.post(()->{
+   if(g!=link||!waiting)return;
+   h.removeCallbacks(timeout);waiting=false;
+   if(status!=0){close("Write failed "+status);return;}
+   h.postDelayed(pump,packets.remove().length<20?120:22);
+  });}
+ };
+ byte[] hex(String s){byte[] b=new byte[s.length()/2];for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);return b;}
+ void send(String data){
+  if(busy||!connected()){update("Connect to a P12 first");return;}
+  try{
+   JSONArray jobs=new JSONArray(data);if(jobs.length()<1||jobs.length()>50)throw new Exception();
+   for(int j=0;j<jobs.length();j++){
+    byte[] raster=android.util.Base64.decode(jobs.getString(j),0);int w=raster.length/12;
+    if(w<96||w>2400||raster.length%12!=0)throw new Exception();
+    for(String s:"1f1138 1f11111f11121f11091f1113 1f1109 1f11191f1111 1f1119 1f1107".split(" "))packets.add(hex(s));
+    packets.add(new byte[]{27,64,29,118,48,0,12,0,(byte)w,(byte)(w>>8)});
+    for(int i=0;i<raster.length;i+=20)packets.add(Arrays.copyOfRange(raster,i,Math.min(i+20,raster.length)));
+    packets.add(hex("1b640d1b640d"));packets.add(new byte[0]);
+   }
+  }catch(Exception e){packets.clear();update("Invalid print job");return;}
+  busy=true;web.setKeepScreenOn(true);update("Sending • "+jobsCount()+" label(s)");if(serialReady)sendSerial();else pump.run();
+ }
+ int jobsCount(){int i=0;for(byte[] b:packets)if(b.length==0)i++;return i;}
+ Runnable pump=()->{
+  if(!busy||waiting)return;
+  if(packets.isEmpty()){busy=false;web.setKeepScreenOn(false);update("Sent • check printed tape");return;}
+  if(packets.peek().length==0){packets.remove();update("Sent to Bluetooth • "+jobsCount()+" remaining");h.postDelayed(this.pump,2600);return;}
+  tx.setWriteType((tx.getProperties()&4)!=0?1:2);tx.setValue(packets.peek());waiting=true;arm();
+  if(!link.writeCharacteristic(tx))close("Bluetooth write rejected");
+ };
+ public void onBackPressed(){web.evaluateJavascript("back()",r->{if(!"true".equals(r))moveTaskToBack(true);});}
+ protected void onDestroy(){endScan();close("Closed");web.destroy();super.onDestroy();}
+}

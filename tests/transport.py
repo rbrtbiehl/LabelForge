@@ -1,0 +1,34 @@
+import sys,pathlib,base64,threading
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
+from p12 import validate,candidates,transmit,DEV
+raw=bytes(range(256))*15
+data=base64.b64encode(raw).decode()
+class Fast:
+    def wait(self,_): return False
+    def is_set(self):return False
+out=[]
+transmit(validate([data]),out.append,Fast())
+assert len(out)==200 and b''.join(out[7:-1])==raw
+assert out[6].hex()=='1b401d7630000c004001' and out[-1].hex()=='1b640d1b640d'
+for v in [[],[data]*51,[data,'bad'],[''],[base64.b64encode(bytes(3840)).decode()]]:
+    try: validate(v)
+    except ValueError:continue
+    raise AssertionError(v)
+seen={'a':{DEV:dict(Name='P12',Address='A',Connected=True)},'b':{DEV:dict(Name='P12',Address='A',RSSI=-40)},'c':{DEV:dict(Name='P120',Address='B',RSSI=-30)}}
+assert list(candidates(seen))==['a']
+out=[]
+def fail(b):
+    out.append(b)
+    if len(out)==11:raise IOError()
+try:transmit(validate([data,data]),fail,Fast())
+except IOError:pass
+assert len(out)==11
+stop=threading.Event()
+out=[]
+def cancel(b):
+    out.append(b)
+    stop.set()
+try:transmit(validate([data,data]),cancel,stop)
+except InterruptedError:pass
+assert len(out)==1
+print('PASS • framing, selection, cancellation, malformed batches, no retry')

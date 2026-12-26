@@ -1,0 +1,7 @@
+sdk/
+out/
+*.p12
+*.pass
+
+dist/
+__pycache__/

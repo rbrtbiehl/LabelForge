@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; img-src data: blob: 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; frame-src 'none'"
+  />
+  <title>LabelForge</title
+  ><link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="fonts.css"/><header>
+    <strong><i data-i="tags"></i> LabelForge</strong
+    ><button id="connection" onclick="connect()">Connect P12</button
+    ><button aria-label="Tools" onclick="toolsMenu()">
+      <i data-i="menu"></i>
+    </button>
+  </header>
+  <main>
+    <section>
+      <div class="row">
+        <small>12 MM &nbsp; / &nbsp; CONTINUOUS</small
+        ><button id="undo" aria-label="Undo" onclick="travel(past,future)">
+          <i data-i="undo-2"></i></button
+        ><button id="redo" aria-label="Redo" onclick="travel(future,past)">
+          <i data-i="redo-2"></i>
+        </button>
+      </div>
+      <div id="types" class="row"></div><div class="mat"><div id="selection" hidden></div>
+        <div class="ruler"></div>
+        <canvas id="tape" width="480" height="96"></canvas>
+        <div id="measure"></div>
+      </div>
+      <div class="row" id="pager">
+        <button onclick="page(-1)">‹</button><span id="position"></span
+        ><button onclick="page(1)">›</button>
+      </div>
+      <div id="status">Offline studio • P12 disconnected</div>
+      <div class="row actions">
+        <button onclick="library()"><i data-i="folder"></i> Designs</button
+        ><button onclick="saveDesign()"><i data-i="bookmark"></i> Save</button
+        ><button class="primary" id="print" onclick="review()"></button>
+      </div>
+      <div class="grid shortcuts"><button onclick="frameGallery()"><i data-i="frame"></i>Frames</button><button onclick="openTemplates()"><i data-i="layout-grid"></i>Templates</button><button onclick="aiMenu()"><i data-i="sparkles"></i>Local AI</button></div>
+    </section>
+    <article>
+      <nav></nav>
+      <div id="panel"></div>
+    </article>
+  </main>
+  <dialog id="modal">
+    <div class="row">
+      <h2 id="title"></h2>
+      <button aria-label="Close" onclick="modal.close()">✕</button>
+    </div>
+    <div id="body"></div>
+  </dialog>
+  <input hidden type="file" id="file" />
+  <div id="toast" hidden></div>
+  <script src="icons.js"></script>
+  <script src="bar.js"></script>
+  <script src="qrcode.js"></script>
+  <script src="qrcode_UTF8.js"></script>
+  <script src="csv.js"></script>
+  <script src="catalog.js"></script><script src="studio.js"></script><script src="assistant.js"></script><script src="artwork.js"></script><script src="presets.js"></script><script src="layers.js"></script><script src="engraving.js"></script><script src="frames.js"></script><script src="collections.js"></script><script src="comedy.js"></script><script src="updates.js"></script><script src="app.js"></script>
+</html>
