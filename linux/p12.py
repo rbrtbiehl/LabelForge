@@ -22,6 +22,11 @@ def validate(jobs):
     return result
 
 
+# Keep the raster stream moving. Move the remaining pacing budget after
+# feed so a second label cannot start sooner just because writes are faster.
+RASTER_PAUSE = .006
+POST_FEED_RESERVE = .022 - RASTER_PAUSE
+
 def transmit(labels,write,stop):
     for data in labels:
         header = bytes.fromhex('1b401d7630000c00') + (len(data)//12).to_bytes(2,'little')
@@ -34,8 +39,8 @@ def transmit(labels,write,stop):
         for chunk in INIT+[header]:
             packet(chunk,.12)
         for offset in range(0,len(data),20):
-            packet(data[offset:offset+20],.022)
-        packet(FEED,3)
+            packet(data[offset:offset+20],RASTER_PAUSE)
+        packet(FEED,3 + ((len(data)+19)//20)*POST_FEED_RESERVE)
 
 
 def candidates(objects):

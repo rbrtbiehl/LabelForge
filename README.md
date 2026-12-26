@@ -1,4 +1,12 @@
-# LabelForge 1.1.0 · Linux Mint and Android
+# LabelForge 1.1.1 · Current stable · Linux Mint and Android
+
+[Download the latest stable release](https://github.com/rbrtbiehl/LabelForge/releases/latest). Choose the DEB for Linux Mint or the APK for Android. Back up your designs before updating.
+
+For a first label, choose New label, enter text, check the preview, connect the printer and review one copy before sending. Open **Tools → Help & how-to** on either platform to search the offline guide. Try “fading”, “backup” or “CSV”.
+
+### P12 fixes in 1.1.1
+
+Both platforms now pause 6 ms between raster chunks instead of 22 ms. The P12 lid indicator treats 0x98 as closed and 0x99 as open. The Linux tests produced solid blacks across both 40 mm and 60 mm strips. If streaks return, check the cartridge and power before trying one copy. Check the tape before resending an interrupted job.
 
 Design monochrome labels on Linux and Android. Preview layers, artwork, QR codes and CSV batches offline. Printing requires a compatible Phomemo P12. The optional AI feature uses a local Ollama service.
 
@@ -26,7 +34,7 @@ Local AI offers several layouts for the same wording and can remember a preferre
 - Reconnection is opt-in, limited to the last successful BLE printer at editor startup. It does not retry print jobs. Refresh BLE status explicitly requests experimental battery, tape and lid readings over FF03 when available. Unknown readings are not evidence of readiness. Android Classic has no status polling. The output log records operator checks separately from Bluetooth transmission.
 - **Review print → Hold in queue** saves up to 20 frozen jobs within available local storage. Review each independently or cancel it. A send removes a held entry before transmission. No interrupted request is automatically repeated. The last 50 Bluetooth requests support duplicate warnings, including after restart. Compare the actual tape before confirming a repeat. Stop cannot retract buffered data.
 - **Studio tools → Export or use a system printer** offers PNG, PDF, SVG and a separate system print dialog for the current label. Android needs a compatible print service and Linux needs a configured driver with GTK Cairo bindings. Additional tape widths from 6 to 50 mm scale the artwork proportionally. Confirm size, margins, orientation and copies in the driver. Bluetooth remains 12 mm only. Other sizes do not gain print resolution through scaling. The operating system owns jobs submitted through its dialog.
-- Physical P12, P12 Pro, status, calibration, other drivers and Android device behavior need hardware testing. No hardware confirmation is inferred from software tests.
+- The two physical Linux P12 tests covered Bluetooth LE. Android devices, P12 Pro, Bluetooth Classic, calibration and other print drivers still need hardware checks.
 
 ## Install
 
@@ -85,7 +93,7 @@ On Linux, Connect P12 scans powered BlueZ controllers and merges sightings by ad
 
 ## Verification and packaging
 
-The P12 profile is experimental. Physical tape output and Android device operation have not been verified for this release. Check a single short strip before any batch. Run python3 tests/transport.py for simulated writes. Run /usr/bin/python3 tests/linux_ui.py and optionally tests/ai_ui.py in a disposable desktop profile. The second uses the local Ollama service. Neither sends data to a printer. Run bash package.sh after the Android build to create the Debian package, APK copy, source ZIP and checksums. The key and its password must stay outside the distributed files.
+The P12 profile is experimental. Android hardware testing remains open. Check a single short strip before any batch. Run python3 tests/transport.py for simulated writes, python3 tests/packet_parity.py for Java and Python packet comparisons (JDK required), and python3 tests/help_ui.py for offline help (Playwright with Chromium). Run /usr/bin/python3 tests/linux_ui.py and optionally tests/ai_ui.py in a disposable desktop profile. The second uses the local Ollama service. Neither sends data to a printer. Run bash package.sh after the Android build to create the Debian package, APK copy, source ZIP and checksums. The key and its password must stay outside the distributed files.
 
 ## Bag labels
 

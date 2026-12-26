@@ -8,7 +8,7 @@ function deviceReport(packet){
     if(packet[i++]!==26)continue;
     const type=packet[i++],v=packet[i++];
     if(type===4&&v<=100)deviceStatus.battery=v+"%";
-    if(type===5&&[152,153].includes(v))deviceStatus.lid=v===152?"open":"closed";
+    if(type===5&&[152,153].includes(v))deviceStatus.lid=v===0x98?"closed":"open";
     if(type===6&&[136,0,137].includes(v))deviceStatus.tape=v===136?"empty":"present";
     if(type===7)i+=2;
   }
@@ -23,7 +23,7 @@ function printerSettings(){
   const p=profile(),list=read("profiles",[]);
   const number=(k,label,min,max,step=1)=>'<label>'+label+'<input type="number" id="pf_'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+p[k]+'"></label>';
   dialog("Printer & tape",'<h3>P12 / P12 Pro · 12 mm continuous</h3><p id="telemetry">'+statusSummary()+'</p>'+
-    (ready&&!busy&&native?.probe?btn("Refresh BLE status","probeDevice()"):"")+
+    (ready&&!busy&&native?.probe&&!$("#status").textContent.includes("Classic")?btn("Refresh BLE status","probeDevice()"):"")+
     '<p>Experimental Bluetooth readings. Check the cartridge and lid before sending.</p>'+
     '<label><input type="checkbox" class="tick" id="reconnect" '+(read("reconnect",false)?"checked":"")+' onchange="store(\'reconnect\',this.checked)"> Reconnect last BLE printer at launch</label>'+
     '<p>Choose a printer manually once. Reconnection never sends a job.</p>'+
@@ -110,6 +110,10 @@ function jobKey(items){
 }
 function reserveJob(items,n,index){
   const key=jobKey(items),list=read("receipts",[]);
+  const queue=index===null?null:read("held",[]);
+  if(queue&&(!queue[index]||jobKey(queue[index].items)!==key)){
+    notice("Queue changed. Reopen the job before sending.");return false;
+  }
   const prior=list.find(v=>v.key===key);
   if(prior&&!confirm("Matching artwork was already requested on "+new Date(prior.time).toLocaleString()+". Check the tape first. Send another "+items.length*n+" label(s)?"))return false;
   if(checkingDevice||!ready||busy||deviceStatus.tape==="empty"||deviceStatus.lid==="open"){
@@ -117,10 +121,9 @@ function reserveJob(items,n,index){
   }
   const record={key,count:items.length*n,time:Date.now(),state:"Requested · output unknown"};
   if(!store("receipts",[record,...list].slice(0,50)))return false;
-  if(index!==null){
-    const queue=read("held",[]);
-    if(!queue[index]||jobKey(queue[index].items)!==key)return false;
-    queue.splice(index,1);if(!store("held",queue))return false;
+  if(queue){
+    queue.splice(index,1);
+    if(!store("held",queue)){store("receipts",list);return false;}
   }
   activeRequest=record.time;return true;
 }
@@ -135,7 +138,6 @@ window.addEventListener("DOMContentLoaded",()=>{
 });
 function probeDevice(){
   if(!ready||busy||checkingDevice)return;
-  deviceStatus={};
   $("#telemetry").textContent="Checking…";
   native.probe();
 }

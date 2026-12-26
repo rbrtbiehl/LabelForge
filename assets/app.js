@@ -958,6 +958,7 @@ function importLibrary(safe){
 function toolsMenu() {
   dialog(
     "Studio tools",
+    btn("Help & how-to · "+installedVersion,"helpMenu()","primary")+
     grid(btn("Printer & tape","printerSettings()"),btn("Print queue","queueMenu()"))+
     btn(
       "Toggle dark mode",
@@ -978,12 +979,12 @@ function toolsMenu() {
       ) +
       '<h3>Bluetooth log</h3><pre id="log">' +
       esc(log || "No connection yet") +
-      "</pre><p>LabelForge 1.1 • Experimental P12 profile. Close Print Master before connecting. On Android 8–11 enable Location for discovery. Keep the app open while sending. Check actual output before repeating a job.</p>",
+      "</pre><p>LabelForge 1.1.1 • P12 profile. Close Print Master before connecting. On Android 8–11 enable Location for discovery. Keep the app open while sending. Check actual output before repeating a job.</p>",
   );
 }
 function stateBLE(msg, on, printing, report) {
   checkingDevice=msg==="Checking printer…";
-  if(!on)deviceStatus={};
+  if(!on||checkingDevice)deviceStatus={};
   if($("#telemetry"))$("#telemetry").textContent=statusSummary()+" · "+msg;
   if(!printing)finishReceipt(msg);
   ready = on;
@@ -1027,7 +1028,7 @@ function reviewItems(designs,source,copies,heldIndex){
     '<div class="qty"><button id="minus" aria-label="Decrease quantity">−</button><input id="quantity" type="number" inputmode="numeric" step="1" min="1" max="'+max+'" value="'+copies+'"><button id="plus" aria-label="Increase quantity">+</button></div>'+
     '<p id="estimate" role="status"></p><div id="printAction"></div><p id="printStatus"></p>'+
     (heldIndex===null?btn("Hold in queue","queueCurrent()"):"<p>Held artwork · original raster, current tape rates</p>")+
-    grid(btn("View queue","queueMenu()"),btn("Other printers","exportMenu()"))+
+    (heldIndex===null?grid(btn("View queue","queueMenu()"),btn("Other printers","exportMenu()")):btn("View queue","queueMenu()"))+
     '<p>Check the preview before sending. Bluetooth delivery does not confirm tape output.</p>'+
     designs.map((item,i)=>'<p>Label '+(i+1)+' • '+item.mm+' mm <b class="copies"></b></p><img style="max-width:100%" src="'+item.image+'">').join(""));
   const q=$("#quantity"),action=$("#printAction");

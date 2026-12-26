@@ -64,6 +64,7 @@ public class Main extends Activity {
  ArrayAdapter<String> names;
  AlertDialog list;
  ArrayDeque<byte[]> packets=new ArrayDeque<>();
+ int feedReserveMs;
  boolean busy,waiting;
  String log="";
  static final String HOME="https://forge.invalid/";
@@ -98,7 +99,9 @@ public class Main extends Activity {
   web.setWebChromeClient(new WebChromeClient(){
    public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> c,FileChooserParams p){
     if(picker!=null)picker.onReceiveValue(null);picker=c;
-    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),1);return true;
+    try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),1);}
+    catch(ActivityNotFoundException e){picker=null;c.onReceiveValue(null);update("No document picker available");}
+    return true;
    }
   });
   web.addJavascriptInterface(new Bridge(),"Forge");
@@ -319,7 +322,8 @@ public class Main extends Activity {
   private void saveAs(String data,String mime,String name){h.post(()->{
    if(export!=null)return;
    export=android.util.Base64.decode(data,0);
-   startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),2);
+   try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),2);}
+   catch(ActivityNotFoundException e){export=null;update("No document picker available");}
   });}
   @JavascriptInterface public void print(String data){h.post(()->send(data));}
  }
@@ -327,17 +331,20 @@ public class Main extends Activity {
  void scan(){
   String[] perms=Build.VERSION.SDK_INT>=31?new String[]{"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT"}:new String[]{"android.permission.ACCESS_FINE_LOCATION"};
   for(String p:perms)if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED){requestPermissions(perms,3);return;}
-  BluetoothAdapter a=getSystemService(BluetoothManager.class).getAdapter();
+  BluetoothManager manager=getSystemService(BluetoothManager.class);
+  BluetoothAdapter a=manager==null?null:manager.getAdapter();
   if(a==null||!a.isEnabled()){update("Turn Bluetooth on, then tap Connect");return;}
   if(pairedMode){paired(a);return;}
+  if(scanner!=null)return;
   scanner=a.getBluetoothLeScanner();if(scanner==null){update("BLE unavailable");return;}
   found.clear();names=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
   list=new AlertDialog.Builder(this).setTitle("Select your P12 • scanning").setAdapter(names,(dialog,n)->open(found.get(n))).setNegativeButton("Cancel",null).create();
   list.setOnDismissListener(d->endScan());list.show();
-  scanner.startScan(cb);h.postDelayed(timeoutScan,12000);
+  try{scanner.startScan(cb);h.postDelayed(timeoutScan,12000);}
+  catch(RuntimeException e){list.dismiss();update("Scan unavailable. Check Bluetooth permissions.");}
  }
  Runnable timeoutScan=()->{endScan();if(list!=null)list.setTitle(found.size()==0?"No devices • close Print Master and retry":"Select your P12");};
- void endScan(){h.removeCallbacks(timeoutScan);if(scanner!=null){scanner.stopScan(cb);scanner=null;}}
+ void endScan(){h.removeCallbacks(timeoutScan);if(scanner!=null){try{scanner.stopScan(cb);}catch(RuntimeException ignored){}scanner=null;}}
  public void onRequestPermissionsResult(int n,String[] p,int[] r){
   if(r.length==0)return;
   for(int i:r)if(i!=0){update("Bluetooth permission required to scan");return;}scan();
@@ -357,7 +364,8 @@ public class Main extends Activity {
  int queryIndex;
  final String[] probes={"1f1108","1f1111","1f1112"};
  void probeStatus(){
-  if(busy||probing||link==null||tx==null)return;
+  if(busy||probing)return;
+  if(link==null||tx==null){update("Status requires a BLE connection");return;}
   BluetoothGattCharacteristic rx=link.getService(tx.getService().getUuid()).getCharacteristic(UUID.fromString("0000ff03-0000-1000-8000-00805f9b34fb"));
   BluetoothGattDescriptor config=rx==null?null:rx.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
   if(config==null||!link.setCharacteristicNotification(rx,true)){update("Status unavailable");return;}
@@ -369,17 +377,24 @@ public class Main extends Activity {
   if(!probing||link==null)return;
   if(queryIndex>=probes.length){probing=false;h.removeCallbacks(timeout);update("Status check complete");return;}
   tx.setWriteType((tx.getProperties()&4)!=0?1:2);
-  tx.setValue(hex(probes[queryIndex++]));arm();
+  tx.setValue(P12Wire.hex(probes[queryIndex++]));arm();
   if(!link.writeCharacteristic(tx))close("Status unavailable");
  }
  void close(String reason){
-  probing=false;
+  probing=false;feedReserveMs=0;
   h.removeCallbacks(timeout);h.removeCallbacks(pump);packets.clear();waiting=busy=false;tx=null;serialReady=false;
   BluetoothSocket old=serial;serial=null;if(old!=null)try{old.close();}catch(IOException ignored){}
-  if(link!=null){link.close();link=null;}web.setKeepScreenOn(false);update(reason);
+  if(link!=null){try{link.close();}catch(SecurityException ignored){}link=null;}web.setKeepScreenOn(false);update(reason);
  }
  void open(BluetoothDevice d){
-  endScan();update("Connecting…");link=d.connectGatt(this,false,gatt,BluetoothDevice.TRANSPORT_LE);arm();
+  endScan();
+  if(link!=null||serial!=null||busy)return;
+  update("Connecting…");
+  try{
+   link=d.connectGatt(this,false,gatt,BluetoothDevice.TRANSPORT_LE);
+   if(link==null){update("Connection unavailable");return;}
+   arm();
+  }catch(RuntimeException e){close("Check Bluetooth permissions and reconnect");}
  }
  BluetoothGattCallback gatt=new BluetoothGattCallback(){
   public void onConnectionStateChange(BluetoothGatt g,int status,int s){h.post(()->{
@@ -421,35 +436,29 @@ public class Main extends Activity {
    if(!waiting)return;
    h.removeCallbacks(timeout);waiting=false;
    if(status!=0){close("Write failed "+status);return;}
-   h.postDelayed(pump,packets.remove().length<20?120:22);
+   boolean fullChunk=packets.remove().length==20;
+   if(fullChunk)feedReserveMs+=P12Wire.RESERVE_MS;
+   h.postDelayed(pump,fullChunk?P12Wire.RASTER_PAUSE_MS:120);
   });}
  };
- byte[] hex(String s){byte[] b=new byte[s.length()/2];for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);return b;}
  void send(String data){
   if(busy||probing||!connected()){update("Connect to a P12 first");return;}
   try{
    JSONArray jobs=new JSONArray(data);if(jobs.length()<1||jobs.length()>50)throw new Exception();
    for(int j=0;j<jobs.length();j++){
-    byte[] raster=android.util.Base64.decode(jobs.getString(j),0);int w=raster.length/12;
-    if(w<96||w>2400||raster.length%12!=0)throw new Exception();
-    boolean ink=false;
-    for(byte value:raster)if(value!=0){ink=true;break;}
-    if(!ink)throw new Exception();
-    for(String s:"1f1138 1f11111f11121f11091f1113 1f1109 1f11191f1111 1f1119 1f1107".split(" "))packets.add(hex(s));
-    packets.add(new byte[]{27,64,29,118,48,0,12,0,(byte)w,(byte)(w>>8)});
-    for(int i=0;i<raster.length;i+=20)packets.add(Arrays.copyOfRange(raster,i,Math.min(i+20,raster.length)));
-    packets.add(hex("1b640d1b640d"));packets.add(new byte[0]);
+    P12Wire.append(packets,android.util.Base64.decode(jobs.getString(j),0));
    }
   }catch(Exception e){packets.clear();update("Invalid print job");return;}
-  busy=true;web.setKeepScreenOn(true);update("Sending • "+jobsCount()+" label(s)");if(serialReady)sendSerial();else pump.run();
+  feedReserveMs=0;busy=true;web.setKeepScreenOn(true);update("Sending • "+jobsCount()+" label(s)");if(serialReady)sendSerial();else pump.run();
  }
  int jobsCount(){int i=0;for(byte[] b:packets)if(b.length==0)i++;return i;}
  Runnable pump=()->{
   if(!busy||waiting)return;
   if(packets.isEmpty()){busy=false;web.setKeepScreenOn(false);update("Sent • check printed tape");return;}
-  if(packets.peek().length==0){packets.remove();update("Sent to Bluetooth • "+jobsCount()+" remaining");h.postDelayed(this.pump,2600);return;}
+  if(packets.peek().length==0){packets.remove();update("Sent to Bluetooth • "+jobsCount()+" remaining");h.postDelayed(this.pump,2600+feedReserveMs);feedReserveMs=0;return;}
   tx.setWriteType((tx.getProperties()&4)!=0?1:2);tx.setValue(packets.peek());waiting=true;arm();
-  if(!link.writeCharacteristic(tx))close("Bluetooth write rejected");
+  try{if(!link.writeCharacteristic(tx))close("Bluetooth write rejected");}
+  catch(RuntimeException e){close("Bluetooth interrupted. Inspect tape before retrying.");}
  };
  public void onBackPressed(){web.evaluateJavascript("back()",r->{if(!"true".equals(r))moveTaskToBack(true);});}
  protected void onDestroy(){endScan();close("Closed");web.destroy();super.onDestroy();}

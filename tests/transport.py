@@ -32,3 +32,21 @@ try:transmit(validate([data,data]),cancel,stop)
 except InterruptedError:pass
 assert len(out)==1
 print('PASS • framing, selection, cancellation, malformed batches, no retry')
+
+# No Bluetooth. Verify partial final chunks, 40 mm reference and long strips.
+class Clock(Fast):
+    def __init__(self): self.delays=[]
+    def wait(self,delay): self.delays.append(delay);return False
+
+for width in (96,319,320,321,2400):
+    strip=bytes(range(12))*width
+    clock=Clock()
+    out=[]
+    transmit([strip,strip],out.append,clock)
+    chunks=(len(strip)+19)//20
+    step=chunks+8
+    assert len(out)==2*step and out[:step]==out[step:]
+    assert b''.join(out[7:step-1])==strip
+    assert all(0<delay<=.006 for delay in clock.delays[7:step-1])
+    assert abs(sum(clock.delays[:step])-(7*.12+chunks*.022+3))<1e-6
+print("PASS • raster continuity and unchanged between-label timing budget")

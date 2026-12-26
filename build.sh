@@ -9,7 +9,7 @@ umask 077
 work=$(mktemp -d)
 mkdir -p out "$work/classes" "$work/dex"
 "$B/aapt" package -f -M AndroidManifest.xml -I "$A" -S res -A assets -F out/base.apk
-java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$B/core-lambda-stubs.jar:$A" -d "$work/classes" Main.java
+java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$B/core-lambda-stubs.jar:$A" -d "$work/classes" Main.java P12Wire.java
 "$B/d8" --lib "$A" --min-api 26 --output "$work/dex" "$work/classes"/org/labelforge/studio/*.class
 zip -qj out/base.apk "$work/dex/classes.dex"
 "$B/zipalign" -f 4 out/base.apk out/aligned.apk
