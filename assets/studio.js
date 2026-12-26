@@ -1,5 +1,5 @@
 "use strict";
-const productFields={piece:"THC per piece (include units)",total:"THC per package (include units)",flavor:"Flavor",pressed:"Press date",strain:"Strain",kind:"Type",weight:"Net weight",lot:"Lot",thc:"THC",cbd:"CBD",terps:"Terpenes",harvest:"Harvest date",packed:"Pack date",brand:"Brand"};
+const productFields={cure:"Cure date",lab:"Lab report URL",warning:"Warning",info:"Product information",piece:"THC per piece (include units)",total:"THC per package (include units)",flavor:"Flavor",pressed:"Press date",strain:"Strain",kind:"Type",weight:"Net weight",lot:"Lot",thc:"THC",cbd:"CBD",terps:"Terpenes",harvest:"Harvest date",packed:"Pack date",brand:"Brand"};
 const productDefaults=Object.fromEntries(Object.keys(productFields).map(k=>[k,""]));
 const collection = [
 ["Flower jar","{strain}","FLOWER   /   {weight}","cannabis","ArchivoBlack"],
@@ -78,16 +78,17 @@ function gallery(limit=24){
  target.replaceChildren();
  const old=d, was=clipped;let found=0;
  try{
- const ordered=group==="All"?balanced:starters;
+ const custom=group==="My templates";
+ const ordered=custom?shelf.filter(v=>v.collection).map(v=>[v.name,v,v.collection]):group==="All"?balanced:starters;
  ordered.forEach(([name,v,g="Essentials"],i)=>{
-   if(group==="Ornate"?!editions.some(e=>e[0]===name&&e[1]===v.headline&&e[5]===v.border):(group!=="All" && group!==g))return;
+   if(!custom&&(group==="Ornate"?!editions.some(e=>e[0]===name&&e[1]===v.headline&&e[5]===v.border):(group!=="All" && group!==g)))return;
    if(![name,g,v.headline,v.detail,v.symbol,v.face,v.border,v.layers?"layered":"",g==="Psychedelic"?"trippy tripped out optical":"",g==="Edibles"?"edible cannabis":"",g==="Rosin jars"?"rosin jar cannabis":""].join(" ").toLowerCase().includes(query))return;
    if(++found>limit)return;
    d={...base,...v};
    const card=document.createElement("button");
    card.className="card";
-   const preview=render(0);
-   card.append(preview,document.createTextNode(name));
+   if(!custom)card.append(render(0));
+   card.append(document.createTextNode(custom?g+" · "+name:name));
    card.onclick=()=>{
      load({...v,name});
    };
@@ -98,7 +99,7 @@ function gallery(limit=24){
  if(!target.childElementCount)target.textContent="No matching templates";
 }
 function templates(){
- const options=["All","Ornate",...groups().slice(1)];
+ const options=["All","Ornate","My templates",...groups().slice(1)];
  return '<h3>'+starters.length+' templates</h3><div class="grid"><input aria-label="Search templates" id="query" type="search" placeholder="Search templates" oninput="gallery()"><select id="group" aria-label="Collection" onchange="gallery()">'+
  options.map(g=>'<option>'+g+'</option>').join("")+'</select></div><p id="matches"></p><div id="cards"></div><button class="wide" id="moreCards">Show more templates</button>';
 }

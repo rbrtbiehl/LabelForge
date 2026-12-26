@@ -21,14 +21,14 @@
     <section>
       <div class="row">
         <small>12 MM &nbsp; / &nbsp; CONTINUOUS</small
-        ><button id="undo" aria-label="Undo" onclick="travel(past,future)">
+        ><button onclick="fullPreview()">Expand</button><button id="undo" aria-label="Undo" onclick="travel(past,future)">
           <i data-i="undo-2"></i></button
         ><button id="redo" aria-label="Redo" onclick="travel(future,past)">
           <i data-i="redo-2"></i>
         </button>
       </div>
       <div id="types" class="row"></div><div class="mat"><div id="selection" hidden></div>
-        <div class="ruler"></div>
+        <div class="ruler"></div><div id="guides" hidden></div>
         <canvas id="tape" width="480" height="96"></canvas>
         <div id="measure"></div>
       </div>
@@ -63,5 +63,5 @@
   <script src="qrcode.js"></script>
   <script src="qrcode_UTF8.js"></script>
   <script src="csv.js"></script>
-  <script src="catalog.js"></script><script src="studio.js"></script><script src="assistant.js"></script><script src="artwork.js"></script><script src="presets.js"></script><script src="layers.js"></script><script src="engraving.js"></script><script src="frames.js"></script><script src="collections.js"></script><script src="comedy.js"></script><script src="updates.js"></script><script src="app.js"></script>
+  <script src="catalog.js"></script><script src="studio.js"></script><script src="assistant.js"></script><script src="artwork.js"></script><script src="presets.js"></script><script src="layers.js"></script><script src="engraving.js"></script><script src="frames.js"></script><script src="collections.js"></script><script src="comedy.js"></script><script src="updates.js"></script><script src="library.js"></script><script src="studio_extras.js"></script><script src="jobs.js"></script><script src="app.js"></script>
 </html>

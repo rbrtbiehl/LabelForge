@@ -3,12 +3,14 @@ let selected=0, moving=null;
 const imageCache=new Map();
 const layerKinds=["Text","Icon","Logo","QR","Barcode","Box","Line","Oval"];
 function layer(kind,props={}){
-  return {kind,x:50,y:44,w:kind==="Text"?160:60,h:kind==="Text"?30:kind==="Line"?4:60,
+  return {curve:"Straight",kind,x:50,y:44,w:kind==="Text"?160:60,h:kind==="Text"?30:kind==="Line"?4:60,
     angle:0,hidden:false,locked:false,text:kind==="Text"?"Text":"1234",face:"Studio",symbol:"star",art:"",...props};
 }
 function validateLayers(items){
   if(!Array.isArray(items)||items.length>40)throw Error("Invalid layers");
   return items.map(v=>{
+    v={curve:"Straight",...v};
+    if(!["Straight","Top","Bottom","Circle"].includes(v.curve))throw Error("Invalid text curve");
     if(!layerKinds.includes(v.kind)||!Object.hasOwn(icons,v.symbol)||
       !["Studio","Oswald","Lora","serif","sans-serif","monospace","Imported",...Object.keys(faces)].includes(v.face)
       ||typeof v.text!=="string"||v.text.length>1000||typeof v.hidden!=="boolean"||typeof v.locked!=="boolean"||
@@ -92,11 +94,14 @@ function layerPanel(){
   selected=Math.max(0,Math.min(selected,d.layers.length-1));
   const v=d.layers[selected];
   panel.innerHTML='<div class="layerTools">'+layerKinds.map(kind=>btn("+ "+kind,kind==="Logo"?"picture(true)":"addLayer(\'"+kind+"\')")).join("")+'</div>'+
+    '<label><input type="checkbox" class="tick" '+(read("snap",false)?"checked":"")+' onchange="store(&quot;snap&quot;,this.checked);guides()"> Snap to mm grid & centers</label>'+
     '<p>Drag an item to move it. Drag its blue corner to resize.</p><h3>Layers • front to back</h3><div class="stack">'+d.layers.map((l,i)=>
     btn((i+1)+" · "+l.kind+" "+esc(l.kind==="Icon"?l.symbol:l.kind==="Text"?l.text.slice(0,24):"")+(l.hidden?" · hidden":"")+(l.locked?" · locked":""),"selected="+i+";layerPanel();selectionBox()",selected===i?"picked":"")).reverse().join("")+'</div>'+
     grid(btn(v.locked?"Unlock":"Lock","updateLayer({locked:!d.layers[selected].locked},true)"),btn("Duplicate","duplicateLayer()"))+
     (v.locked?"":grid(btn(v.hidden?"Show":"Hide","updateLayer({hidden:!d.layers[selected].hidden},true)"),btn("Remove","removeLayer()"),btn("Bring forward","moveLayer(1)"),btn("Send backward","moveLayer(-1)"))+
     (["Text","QR","Barcode"].includes(v.kind)?'<label>'+v.kind+' content<input maxlength="300" value="'+esc(v.text)+'" oninput="updateLayer({text:this.value})" ></label>':"")+
+    (v.kind==="Logo"?btn("Remove background","cleanImage(true)"):"")+
+    (v.kind==="Text"?'<label>Text path<select onchange="updateLayer({curve:this.value},true)">'+["Straight","Top","Bottom","Circle"].map(k=>'<option '+(k===v.curve?"selected":"")+'>'+k+'</option>').join("")+'</select></label>':"")+
     (v.kind==="Text"?btn("Font · "+esc(faces[v.face]||v.face),"chooseFace(true)"):"")+
     grid(numberControl("x","Center X (%)",0,100,.25),numberControl("y","Center Y (dots)",0,88),numberControl("w","Width (dots)",1,2400),numberControl("h","Height (dots)",1,88),numberControl("angle","Rotation (°)",-180,180),btn("Center","updateLayer({x:50,y:44},true)"))+
     (v.kind==="Icon"?artPicker(true):""))+
@@ -122,6 +127,7 @@ function drawLayers(x,w,n){
         if(l.face==="Imported"&&(!d.custom||fontLoading||fontSource!==d.custom))throw Error("Load your imported typeface");
         x.font="700 "+l.h+"px "+l.face;
         x.letterSpacing=d.tracking+"px";
+        if(l.curve&&l.curve!=="Straight"){bendText(x,l,t);continue}
         const m=x.measureText(t),mw=m.actualBoundingBoxRight+m.actualBoundingBoxLeft,mh=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
         const s=Math.min(1,l.w/Math.max(mw,1),l.h/Math.max(mh,1));
         if(s*l.h<9)clipped=true;
@@ -141,7 +147,9 @@ function drawLayers(x,w,n){
         if(!img.naturalWidth)throw Error("Waiting for image");
         const c=bitmap(Math.round(l.w)||1,Math.round(l.h)||1),g=c.getContext("2d");
         g.fillStyle="white";g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);mono(c,d.threshold,d.dither==="On");
-        x.drawImage(c,a,b,l.w,l.h);
+        const mask=g.getImageData(0,0,c.width,c.height);
+        for(let i=0;i<mask.data.length;i+=4)if(mask.data[i]===255)mask.data[i+3]=0;
+        g.putImageData(mask,0,0);x.drawImage(c,a,b,l.w,l.h);
       }else{
         const old=d;
         let img;
@@ -159,16 +167,17 @@ function tapeFrame(){
   return {s,left:box.left+(box.width-s*tape.width)/2,top:box.top+(box.height-s*96)/2};
 }
 function selectionBox(){
+  guides();
   const el=$("#selection"),l=d.layers[selected];
   el.hidden=tab!==4||!l||l.hidden||tape.style.visibility==="hidden";
   if(el.hidden)return;
   const r=tapeFrame(),m=$(".mat").getBoundingClientRect();
   el.classList.toggle("mirrored",d.flip==="On");el.classList.toggle("turned",d.rotate==="On");el.classList.toggle("locked",l.locked);
   const fx=(d.flip==="On")!==(d.rotate==="On"),fy=d.rotate==="On";
-  Object.assign(el.style,{left:(r.left-m.left+r.s*tape.width*(fx?100-l.x:l.x)/100)+"px",top:(r.top-m.top+r.s*(fy?88-l.y:l.y))+"px",width:l.w*r.s+"px",height:l.h*r.s+"px",transform:"translate(-50%,-50%) rotate("+(fx!==fy?-l.angle:l.angle)+"deg)"});
+  Object.assign(el.style,{left:(r.left-m.left+r.s*profile().shift+r.s*tape.width*(fx?100-l.x:l.x)/100)+"px",top:(r.top-m.top+r.s*(fy?88-l.y:l.y))+"px",width:l.w*r.s+"px",height:l.h*r.s+"px",transform:"translate(-50%,-50%) rotate("+(fx!==fy?-l.angle:l.angle)+"deg)"});
 }
 function tapePoint(e){
-  const r=tapeFrame(),x=(e.clientX-r.left)/r.s,y=(e.clientY-r.top)/r.s;
+  const r=tapeFrame(),x=(e.clientX-r.left)/r.s-profile().shift,y=(e.clientY-r.top)/r.s;
   return [(d.flip==="On")!==(d.rotate==="On")?tape.width-x:x,d.rotate==="On"?88-y:y];
 }
 function beginMove(e){
@@ -189,6 +198,7 @@ function beginMove(e){
 function doMove(e){
   const [x,y]=tapePoint(e),l=moving.l;
   const item={...l,x:Math.max(0,Math.min(100,l.x+100*(x-moving.x)/tape.width)),y:Math.max(0,Math.min(88,Math.round(l.y+y-moving.y)))};
+  if(!moving.resize&&read("snap",false))snapItem(item);
   if(moving.resize){
     const a=l.angle*Math.PI/180,dx=x-moving.x,dy=y-moving.y;
     item.x=l.x;item.y=l.y;

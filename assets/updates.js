@@ -1,5 +1,5 @@
 "use strict";
-const installedVersion="1.0.1";
+const installedVersion="1.1.0";
 let checkSerial=0, startupToken=0, installing=false, offered="";
 const startupEnabled=()=>localStorage.getItem("checkAtLaunch")!=="off";
 
@@ -51,12 +51,19 @@ function updateActions(){
     '<button id="installUpdate" class="primary" onclick="installUpdate()">Install '+offered+'</button> '+
     btn("Later","modal.close()"):"";
 }
-function installUpdate(){
+async function installUpdate(){
   if(!offered||installing||!modal.open)return;
   if(busy){$("#updateStatus").textContent="Finish printing before updating.";return}
   installing=true;
   $("#updateActions").replaceChildren();
   $("#updateStatus").textContent="Downloading and verifying "+offered+"…";
+  if(read("autoBackup",true)){
+    await snapshot();
+    if(recoveryError){installerResult("Backup unavailable. Export your designs before updating.");return}
+  }
+  if(busy||checkingDevice||!modal.open||!$("#updateStatus")){
+    installerResult("Update paused. Reopen Check for updates when ready.");return;
+  }
   native.installUpdate(offered);
 }
 function installerResult(message){

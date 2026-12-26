@@ -1,12 +1,36 @@
-# LabelForge 1.0.1 · Linux Mint and Android
+# LabelForge 1.1.0 · Linux Mint and Android
 
 Design monochrome labels on Linux and Android. Preview layers, artwork, QR codes and CSV batches offline. Printing requires a compatible Phomemo P12. The optional AI feature uses a local Ollama service.
 
 Download the .deb or APK from the repository’s Releases page. See SHA256SUMS for file checksums.
 
+## Version 1.1
+
+### Recovery and organization
+
+- Backups exported by 1.0 with 499 designs and the draft now restore on an empty device. The extra draft appears under **Designs → Open recovered backup draft**. Open it and export before clearing the recovery slot. Import never replaces the current draft automatically. Smaller legacy imports still append the draft as a saved copy. Merge files via Library sync when combining libraries.
+- **Designs → Versions** keeps up to 15 local snapshots of the draft, library, recovered draft and product profiles after edits settle. Use the save button to take one immediately. Updates request a snapshot when enabled. Snapshots and local storage share the device's storage limits. Clearing app data can remove them all. Keep independent JSON files.
+- **Save → Reusable template** clears batch rows and product fields. Fixed text, codes, imported graphics and fonts remain. Find these under **Templates → My templates**. Search by folder, tags or name in Designs. Use Favorites for built-in templates, icons and fonts.
+- **Designs → Library sync** offers manual, two-way file merging. Export a library file, privately transfer it to the other device, merge there, then export and merge the combined file back. Saved designs and product profiles travel together. Identical records are skipped. Conflicting edits remain as separate copies. Deletions, preferences, draft, queue, device identifiers and history stay local. Use **Export designs and draft** separately for a draft backup.
+- **Product library** stores up to 200 reusable profiles. Use {cure}, {lab}, {warning} and {info} alongside earlier fields. Generate a dated randomized lot ID, check uniqueness against your records, and verify all product information yourself. Lab QR uses the HTTPS URL you enter. The app does not fetch the report. Use short links and test readability before relying on printed codes.
+
+### Layout and artwork
+
+Expand the preview for zoom controls. The ruler shows design millimeters, independent of screen size. In Layers enable snapping to millimeters, centers and nearby items. Text automatically fits the layer, with optional top arc, bottom arc and circular paths. Enlarge the box if glyphs cannot fit. Logo background removal uses the top-left color and connected matching pixels. Inspect the result and use Undo if needed.
+
+Local AI offers several layouts for the same wording and can remember a preferred style. Draw a monochrome icon asks the local text model for up to 16 geometric shapes and renders them as a 96-dot image. No executable model output is accepted. This works best for simple symbols. Review results before applying them.
+
+### Printer controls
+
+- **Studio tools → Printer & tape** stores named settings for software darkness, lateral offset, roll length, price and extra feed. The threshold changes artwork without changing heating parameters. Calibration loads a reference draft only. Measure a real sample separately before using the calculator. Price is approximate and assumes dollars. Feed defaults to zero until measured.
+- Reconnection is opt-in, limited to the last successful BLE printer at editor startup. It does not retry print jobs. Refresh BLE status explicitly requests experimental battery, tape and lid readings over FF03 when available. Unknown readings are not evidence of readiness. Android Classic has no status polling. The output log records operator checks separately from Bluetooth transmission.
+- **Review print → Hold in queue** saves up to 20 frozen jobs within available local storage. Review each independently or cancel it. A send removes a held entry before transmission. No interrupted request is automatically repeated. The last 50 Bluetooth requests support duplicate warnings, including after restart. Compare the actual tape before confirming a repeat. Stop cannot retract buffered data.
+- **Studio tools → Export or use a system printer** offers PNG, PDF, SVG and a separate system print dialog for the current label. Android needs a compatible print service and Linux needs a configured driver with GTK Cairo bindings. Additional tape widths from 6 to 50 mm scale the artwork proportionally. Confirm size, margins, orientation and copies in the driver. Bluetooth remains 12 mm only. Other sizes do not gain print resolution through scaling. The operating system owns jobs submitted through its dialog.
+- Physical P12, P12 Pro, status, calibration, other drivers and Android device behavior need hardware testing. No hardware confirmation is inferred from software tests.
+
 ## Install
 
-Run ./LabelForge from the extracted source folder on Linux, or install the .deb and open LabelForge from the application menu. The desktop app requires Python 3, GTK 3, WebKitGTK 4.1, python3-gi, python3-dbus and BlueZ. Use the same launch location for consistent WebKit storage. Back up designs before switching installations. Android 8+ needs a current System WebView. The public Android app uses the org.labelforge.studio identifier and a separate signing key. Export a JSON backup before switching from a private preview. Import that file from Studio tools in the new app. The two apps share an editor and JSON backup format. They do not sync automatically.
+Run ./LabelForge from the extracted source folder on Linux, or install the .deb and open LabelForge from the application menu. The desktop app requires Python 3, GTK 3, WebKitGTK 4.1, python3-gi, python3-dbus and BlueZ. Install python3-gi-cairo for system printing. Use the same launch location for consistent WebKit storage. Back up designs before switching installations. Android 8+ needs a current System WebView. The public Android app uses the org.labelforge.studio identifier and a separate signing key. Export a JSON backup before switching from a private preview. Import that file from Studio tools in the new app. The two apps share an editor and JSON backup format. They do not sync automatically.
 
 ## Print quantity and updates
 
@@ -45,7 +69,7 @@ Layer coordinates use horizontal center as a percentage and vertical center in d
 
 Open Local AI, choose an installed Ollama text model and describe the label. The default is qwen2.5:7b when present. Try “Vintage cannabis jar label for Blue Dream with leaf art and room for net weight”. Inspect the preview and select Use this draft to edit it. Undo returns to the previous design. Models can misread a prompt or invent text. The draft has no print, file or Bluetooth controls. Only your prompt, generation settings, schema and design instructions are sent to the local Ollama service. Use a trusted local installation and locally stored models. No models are bundled or pulled.
 
-The AI clients use only the fixed loopback address 127.0.0.1 port 11434, without redirects. Android now requests INTERNET for loopback HTTP. The editor and Bluetooth features work without Ollama. Android can use a compatible local Ollama service or reach desktop through an authorized USB debugging connection. With adb installed and the selected Android device connected, run:
+The AI clients use only the fixed loopback address 127.0.0.1 port 11434, without redirects. Android requests INTERNET for local AI and GitHub updates. The editor and Bluetooth features work without Ollama. Android can use a compatible local Ollama service or reach desktop through an authorized USB debugging connection. With adb installed and the selected Android device connected, run:
 
     adb reverse tcp:11434 tcp:11434
 
@@ -81,7 +105,7 @@ Use the top-right menu to export designs and the current draft as JSON for backu
 
 ## Scope and testing
 
-Quick mode supports two lines and one graphic. Layer mode supports up to 40 items. Both modes share 12 mm continuous tape, 180° rotation and mirroring. There is no density adjustment, cloud sync or automatic status interpretation. Up to 300 mm per design. The protocol assumes 96 head dots with 88 active, 8 dots/mm, rotated monochrome raster, FF00/FF02 BLE or paired SPP. Writes are paced without interpreting firmware replies. Feed, actual print area, connection profile and command handling need hardware validation. No Android runtime verification has been performed.
+Quick mode supports two lines and one graphic. Layer mode supports up to 40 items. Both modes share 12 mm continuous tape, 180° rotation and mirroring. There is no direct heat adjustment or cloud sync. Up to 300 mm per design. The protocol assumes 96 head dots with 88 active, 8 dots/mm, rotated monochrome raster, FF00/FF02 BLE or paired SPP. Print writes are paced independently of optional status requests. Feed, actual print area, connection profile and command handling need hardware validation. No Android runtime verification has been performed.
 
 Built with Corretto JDK 17, Android SDK platform 35 and build tools 35.0.0 on Linux. Install those first, plus zip and openssl. To rebuild from this folder run
 
@@ -89,9 +113,11 @@ Built with Corretto JDK 17, Android SDK platform 35 and build tools 35.0.0 on Li
 
 The default build uses a local development key under sdk. For your own distribution set KEYSTORE to a protected key outside the checkout with a companion .pass file. Never commit either file. Builds signed with a different key cannot upgrade the published APK in place.
 
-Run python3 test.py, tests/ornaments.py, tests/collections_ui.py, tests/comedy.py and tests/editor.py with Python Playwright, Pillow and installed Playwright Chromium or set CHROME to a Chromium binary. Tests use a simulated Android bridge and locally intercepted assets, cover four widths, templates, CSV, logo and font imports, backups, batch limits, code rendering, clipping, persistence and byte comparison with Pillow. They do not exercise the native transport. No node build or remote assets needed.
+Run python3 test.py, tests/library_limits.py, tests/studio_plus.py, tests/print_review.py, tests/updates.py (after packaging), tests/ornaments.py, tests/collections_ui.py, tests/comedy.py and tests/editor.py with Python Playwright, Pillow and installed Playwright Chromium or set CHROME to a Chromium binary. Tests use a simulated Android bridge and locally intercepted assets, cover four widths, templates, CSV, logo and font imports, backups, batch limits, code rendering, clipping, persistence and byte comparison with Pillow. They do not exercise the native transport. No node build or remote assets needed.
 
 ## References and credits
+
+Experimental status query and reply values follow the [TapeSmith status module](https://github.com/essendyx/tapesmith/blob/main/src/tapesmith/status.py) and [decoder](https://github.com/essendyx/tapesmith/blob/main/src/tapesmith/protocol/status.py).
 
 - P12 command format checked against https://pypi.org/project/phomemo-p12-tools/0.0.5/ and https://github.com/essendyx/tapesmith/tree/main/src/tapesmith/device/profiles
 - Experimental GATT profile reference https://github.com/essendyx/tapesmith/blob/main/src/tapesmith/transport/ble.py

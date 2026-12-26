@@ -16,7 +16,7 @@ document
   .forEach((i) => (i.textContent = icons[i.dataset.i]));
 const base = {
   ...productDefaults,
-  layers:[],
+  folder:"",tags:"",collection:"",layers:[],
   rotate: "Off",
   custom: "",
   name: "",
@@ -139,7 +139,10 @@ function read(k, f) {
 }
 function store(k, v) {
   try {
-    localStorage[k] = JSON.stringify(v);
+    const json=JSON.stringify(v);
+    if(localStorage.getItem(k)===json)return true;
+    localStorage.setItem(k,json);
+    if(["draft","products","designs","recoveredDraft"].includes(k))scheduleBackup();
     return true;
   } catch {
     notice("Storage full. Export a backup before closing.");
@@ -460,7 +463,7 @@ function render(n, c = bitmap(1, 96)) {
   line(a || b, h1, 44 - h2 / 2);
   if (h2) line(b, h2, 44 + (band - h2) / 2);
   if(free)drawLayers(x,w,n);
-  mono(c, 128, false);
+  mono(c,profile().density,false);
   if (d.tone !== "Black on white") {
     x.globalCompositeOperation = "difference";
     x.fillStyle = "white";
@@ -481,6 +484,14 @@ function render(n, c = bitmap(1, 96)) {
     copy.getContext("2d").drawImage(c, 0, 0);
     x.scale(-1, 1);
     x.drawImage(copy, -w, 0);
+  }
+  const dx=profile().shift;
+  if(dx){
+    const data=x.getImageData(0,0,w,96);
+    for(let y=0;y<88;y++)for(let i=0;i<Math.abs(dx);i++){
+      if(!data.data[(w*y+(dx<0?i:w-1-i))*4])clipped=true;
+    }
+    x.resetTransform();x.fillStyle="white";x.fillRect(0,0,w,96);x.putImageData(data,dx,0);
   }
   return c;
 }
@@ -653,7 +664,7 @@ function switchTab(t) {
     if(d.type==="Icon")panel.innerHTML+=artPicker();
     if (d.type === "Logo")
       panel.innerHTML +=
-        btn("Import PNG, JPEG or SVG", "picture()") +
+        btn("Import PNG, JPEG or SVG", "picture()") +btn("Remove background","cleanImage(false)")+
         field("threshold", "Black threshold", [1, 254]) +
         field("dither", "Photo dithering", ["Off", "On"]);
     if (["QR", "Barcode"].includes(d.type))
@@ -674,7 +685,7 @@ function switchTab(t) {
         field("rotate", "Rotate 180°", ["Off", "On"]),
       ) +
       "<p>12 mm continuous tape • 203 dpi. Preview length excludes printer feed and cutter allowance. Fit content adjusts each label independently.</p>" +
-      btn("Export current label as PNG", "png()");
+      grid(btn("PNG · PDF · SVG", "exportMenu()"),btn("Printer settings","printerSettings()"));
   if (t === 3)
     panel.innerHTML =
       '<label>One name per line • optional second column after a tab<textarea rows="4" placeholder="Item A&#10;Item B" oninput="edit(\'rows\',this.value)">' +
@@ -698,6 +709,7 @@ function switchTab(t) {
       '<details><summary>Botanical fields</summary><p>{strain}, {kind}, {thc}, {cbd}, {harvest}, {terps}</p></details>'+
       btn("Edit layers","switchTab(4)");
   }
+  if(!t)panel.innerHTML+=grid(btn("Product library","productMenu()"),btn("Favorites","favoritesMenu()"));
   selectionBox();
 }
 let drag;
@@ -791,13 +803,18 @@ function saveDesign() {
     '<label>Design name<input id="newName" maxlength="80" value="' +
       esc(d.name || d.headline) +
       '"></label>' +
-      btn("Save design", "commit()", "primary"),
+      '<label>Folder or template collection<input maxlength="60" id="folder" value="'+esc(d.folder)+'"></label><label>Tags<input id="tags" maxlength="120" value="'+esc(d.tags)+'"></label>'+
+      btn("Save design", "commit()", "primary")+
+      '<details><summary>Reusable template</summary><p>Clears product values and batch rows. Fixed text, codes, artwork and fonts remain. Check these before sharing.</p>'+btn("Save in template collection","commit(true)")+'</details>', 
   );
 }
-function commit() {
+function commit(asTemplate=false) {
   let name = $("#newName").value.trim();
   if (!name) return;
-  let list = [{ ...d, name }, ...shelf];
+  const folder=$("#folder").value.trim()||(asTemplate?"My templates":"");
+  const item={...d,name,folder,tags:$("#tags").value.trim(),collection:asTemplate?folder:""};
+  if(asTemplate)Object.assign(item,productDefaults,{rows:"",count:1,start:1,repeat:1});
+  const list = [item,...shelf];
   if (list.length>=500)return notice("Backup limit reached. Export and remove older copies first.");
   if (store("designs", list)) {
     shelf = list;
@@ -808,7 +825,10 @@ function commit() {
 function library() {
   dialog(
     "Designs",
+    (read("recoveredDraft",null)?grid(btn("Open recovered backup draft","load(read('recoveredDraft',{}))","primary"),btn("Clear recovery slot","clearRecovered()")):"")+
+    grid(btn("Favorites","favoritesMenu()"),btn("Versions","recovery()"),btn("Product profiles","productMenu()"),btn("Library sync","syncMenu()"))+
     "<h3>Saved on device</h3>" +
+    '<select id="folderFilter" aria-label="Folder" onchange="filterShelf()"><option value="">All folders</option>'+[...new Set(shelf.map(s=>s.folder).filter(Boolean))].map(f=>'<option>'+esc(f)+'</option>').join("")+'</select>'+
       (shelf.length?'<input type="search" aria-label="Find saved design" placeholder="Find saved design" oninput="filterShelf(this.value)">':"")+
       (shelf
         .map(
@@ -816,7 +836,7 @@ function library() {
             '<div class="row entry"><button onclick="load(shelf[' +
             i +
             '])">' +
-            esc(v.name) +
+            esc(v.name)+(v.folder||v.tags?"<small> · "+esc([v.folder,v.tags].filter(Boolean).join(" · "))+"</small>":"") +
             '</button><button aria-label="Delete" onclick="removeDesign(' +
             i +
             ')">' +
@@ -836,9 +856,9 @@ function library() {
         .join(""),
   );
 }
-function filterShelf(value){
+function filterShelf(value=$("#body input[type=search]")?.value||""){
   document.querySelectorAll("#body .entry").forEach((row,i)=>{
-    row.hidden=!shelf[i].name.toLowerCase().includes(value.toLowerCase().trim());
+    const {folder,tags,name}=shelf[i];row.hidden=($("#folderFilter").value&&folder!==$("#folderFilter").value)||![name,folder,tags].join(" ").toLowerCase().includes(value.toLowerCase().trim());
   });
 }
 function removeDesign(i) {
@@ -881,11 +901,17 @@ function restore() {
     let data = JSON.parse(await f.text());
     if (!Array.isArray(data) || data.length > 500)
       throw Error("Invalid backup");
-    let safe = data.map((o) => {
+    const safe = validateDesigns(data);
+    importLibrary(safe);
+  });
+}
+function validateDesigns(data){
+  if(!Array.isArray(data)||data.length>500)throw Error("Invalid collection");
+  return data.map((o) => {
       let obj = { ...base };
       for (let k in base) {
         if(k==="layers"){obj.layers=validateLayers(o.layers??[]);continue}
-        let v = Object.hasOwn(productFields,k) ? (o[k] ?? "") : o[k],
+        let v = ["folder","tags","collection"].includes(k)||Object.hasOwn(productFields,k) ? (o[k] ?? "") : o[k],
           a = fields[k];
         if (
           typeof v !== typeof base[k] ||
@@ -908,17 +934,31 @@ function restore() {
         throw Error("Invalid graphic");
       return obj;
     });
-    let merged = safe.concat(shelf);
-    if(merged.length>=500)throw Error("Import would exceed 499 saved designs");
-    if (store("designs", merged)) {
-      shelf = merged;
-      library();
+}
+// v1 stores the draft first. Never overwrite the active draft on import.
+function importLibrary(safe){
+  const merged=safe.concat(shelf);
+  if(merged.length>500)throw Error("Import would exceed 499 saved designs. Export first or use library sync.");
+  if(merged.length===500){
+    const [draft,...saved]=merged;
+    if(!safe.length)throw Error("Empty backup");
+    const previous=read("recoveredDraft",null);
+    if(previous&&JSON.stringify(previous)!==JSON.stringify(draft)){
+      throw Error("Open and back up your recovered draft before replacing it. Clear its recovery slot in Designs.");
     }
-  });
+    if(!store("recoveredDraft",draft))return;
+    if(!store("designs",saved)){if(!previous)localStorage.removeItem("recoveredDraft");return}
+    shelf=saved;
+  }else{
+    if(!store("designs",merged))return;
+    shelf=merged;
+  }
+  library();
 }
 function toolsMenu() {
   dialog(
     "Studio tools",
+    grid(btn("Printer & tape","printerSettings()"),btn("Print queue","queueMenu()"))+
     btn(
       "Toggle dark mode",
       "document.body.classList.toggle('dark');store('dark',document.body.classList.contains('dark'));modal.close()",
@@ -928,19 +968,24 @@ function toolsMenu() {
         "modal.close();if(native)native.classic()",
       )) +
       (native?.updates?btn("Check for updates · GitHub","checkUpdates()"):"")+
+      grid(btn("Recovery & versions","recovery()"),btn("Library sync","syncMenu()"),btn("Favorites","favoritesMenu()"),btn("Products","productMenu()"))+
       btn("Export designs and draft", "backup()") +
       btn("Import designs from backup", "restore()") +
-      btn("Export preview PNG", "png()") +
+      btn("Export or use a system printer", "exportMenu()") +
       btn(
         "Load short P12 test strip",
         "load({headline:'TEST 123',detail:'',symbol:'arrow-right',length:40})",
       ) +
       '<h3>Bluetooth log</h3><pre id="log">' +
       esc(log || "No connection yet") +
-      "</pre><p>LabelForge 1.0 • Experimental P12 profile. Close Print Master before connecting. On Android 8–11 enable Location for discovery. Keep the app open while sending. Check actual output before repeating a job.</p>",
+      "</pre><p>LabelForge 1.1 • Experimental P12 profile. Close Print Master before connecting. On Android 8–11 enable Location for discovery. Keep the app open while sending. Check actual output before repeating a job.</p>",
   );
 }
 function stateBLE(msg, on, printing, report) {
+  checkingDevice=msg==="Checking printer…";
+  if(!on)deviceStatus={};
+  if($("#telemetry"))$("#telemetry").textContent=statusSummary()+" · "+msg;
+  if(!printing)finishReceipt(msg);
   ready = on;
   busy = printing;
   log = report;
@@ -968,45 +1013,53 @@ function review(){
     for(let i=0;i<unique;i++){
       const c=render(i*d.repeat);
       if(clipped)throw Error("Label "+(i+1)+" needs adjustment. Check edges, text size and code dimensions.");
-      designs.push({raw:raster(c),image:c.toDataURL(),mm:c.width/8});
+      const raw=raster(c);
+      if(!atob(raw).split("").some(b=>b.charCodeAt(0)))throw Error("Blank label "+(i+1));
+      designs.push({raw,image:c.toDataURL(),mm:c.width/8});
     }
   }catch(e){notice(e.message);return}
-  const max=Math.floor(50/unique);
+  reviewItems(designs,d,d.repeat,null);
+}
+function reviewItems(designs,source,copies,heldIndex){
+  const unique=designs.length,max=Math.floor(50/unique);
   dialog("Review print",
     '<label for="quantity">'+(unique===1?"Quantity":"Copies of each label")+'</label>'+
-    '<div class="qty"><button id="minus" aria-label="Decrease quantity">−</button><input id="quantity" type="number" inputmode="numeric" step="1" min="1" max="'+max+'" value="'+d.repeat+'"><button id="plus" aria-label="Increase quantity">+</button></div>'+
+    '<div class="qty"><button id="minus" aria-label="Decrease quantity">−</button><input id="quantity" type="number" inputmode="numeric" step="1" min="1" max="'+max+'" value="'+copies+'"><button id="plus" aria-label="Increase quantity">+</button></div>'+
     '<p id="estimate" role="status"></p><div id="printAction"></div><p id="printStatus"></p>'+
+    (heldIndex===null?btn("Hold in queue","queueCurrent()"):"<p>Held artwork · original raster, current tape rates</p>")+
+    grid(btn("View queue","queueMenu()"),btn("Other printers","exportMenu()"))+
     '<p>Check the preview before sending. Bluetooth delivery does not confirm tape output.</p>'+
     designs.map((item,i)=>'<p>Label '+(i+1)+' • '+item.mm+' mm <b class="copies"></b></p><img style="max-width:100%" src="'+item.image+'">').join(""));
   const q=$("#quantity"),action=$("#printAction");
   let sent=false;
   function valid(){return Number.isInteger(q.valueAsNumber)&&q.valueAsNumber>=1&&q.valueAsNumber<=max}
+  window.queueCurrent=()=>{if(valid()&&!sent&&heldIndex===null)holdJob(designs,q.valueAsNumber)};
   function sync(){
     const n=q.valueAsNumber,ok=valid(),count=n*unique;
     $("#minus").disabled=!ok||n<=1;
     $("#plus").disabled=!ok||n>=max;
     $("#estimate").textContent=ok?
-      unique+" × "+n+" = "+count+(count===1?" label":" labels")+" • "+designs.reduce((mm,v)=>mm+n*v.mm,0)+" mm plus feed":
+      unique+" × "+n+" = "+count+(count===1?" label":" labels")+" • "+designs.reduce((mm,v)=>mm+n*v.mm,0)+" mm"+tapeCost(designs.reduce((s,v)=>s+n*v.mm,0),count):
       "Enter a whole number from 1 to "+max+" (50 labels maximum).";
     document.querySelectorAll(".copies").forEach(b=>b.textContent=ok?"× "+n:"");
     const button=document.createElement("button");
-    button.className="wide primary";button.disabled=!ok||busy||sent;
+    button.className="wide primary";button.disabled=!ok||busy||sent||checkingDevice;
     button.id=ready?"send":"reviewConnect";
     button.textContent=ready?(ok?"Send "+count+(count===1?" label":" labels")+" to P12":"Check quantity"):"Connect P12";
     const connected=ready;
     button.onclick=()=>{
       if(button.parentNode!==action||!modal.open||busy||sent||!valid()||n!==q.valueAsNumber)return;
       if(!connected){if(!ready)connect();return}
-      if(!ready)return;
+      if(!ready||!reserveJob(designs,n,heldIndex))return;
       sent=true;button.disabled=true;
       const jobs=designs.flatMap(v=>Array(n).fill(v.raw));
       busy=true;modal.close();refresh();
-      historyList=[{...d,repeat:n},...historyList].slice(0,10);
+      historyList=[{...source,repeat:n},...historyList].slice(0,10);
       store("recent",historyList);
       native.print(JSON.stringify(jobs));
     };
     action.replaceChildren(button);
-    $("#printStatus").textContent=$("#status").textContent;
+    $("#printStatus").textContent=$("#status").textContent+" · "+statusSummary();
   }
   q.oninput=sync;
   $("#plus").onclick=()=>{q.stepUp();sync()};

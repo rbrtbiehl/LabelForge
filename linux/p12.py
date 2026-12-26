@@ -57,7 +57,7 @@ def candidates(objects):
 
 class Printer:
     def __init__(self):
-        self.device = self.target = None
+        self.device = self.target = self.notify_path = None
 
     def interface(self,path,kind):
         return self.dbus.Interface(self.bus.get_object('org.bluez',path),kind)
@@ -103,6 +103,10 @@ class Printer:
                 break
             time.sleep(.4)
         for key,entry in objects.items():
+            c=entry.get(CHAR,{})
+            if c.get("UUID")=="0000ff03-0000-1000-8000-00805f9b34fb" and objects.get(c.get("Service"),{}).get(SVC,{}).get("Device")==path and "notify" in c.get("Flags",[]):
+                self.notify_path=key
+        for key,entry in objects.items():
             c = entry.get(CHAR,{})
             s = objects.get(c.get('Service'),{}).get(SVC,{})
             if s.get('Device') != path or s.get('UUID') != '0000ff00-0000-1000-8000-00805f9b34fb':
@@ -115,12 +119,37 @@ class Printer:
                     return
         raise RuntimeError('No writable BLE FF00 / FF02 endpoint')
 
+    def read_status(self):
+        if not self.target or not self.notify_path:
+            return []
+        from dbus.mainloop.glib import DBusGMainLoop
+        bus=self.dbus.SystemBus(private=True,mainloop=DBusGMainLoop())
+        packets=[]
+        def changed(interface,changes,invalid):
+            if interface==CHAR and "Value" in changes:
+                packets.append(list(bytes(changes["Value"])[:256]))
+        try:
+            bus.add_signal_receiver(changed,signal_name="PropertiesChanged",bus_name="org.bluez",
+                dbus_interface="org.freedesktop.DBus.Properties",path=self.notify_path)
+            channel=self.dbus.Interface(bus.get_object("org.bluez",self.notify_path),CHAR)
+            channel.StartNotify(timeout=4)
+            try:
+                for query in ("1f1108","1f1111","1f1112"):
+                    self.write(bytes.fromhex(query))
+                    time.sleep(.25)
+                time.sleep(.6)
+            finally:
+                channel.StopNotify(timeout=4)
+        finally:
+            bus.close()
+        return packets[:16]
+
     def write(self,chunk):
         self.target.WriteValue(self.dbus.ByteArray(chunk),
             self.dbus.Dictionary({'type':self.dbus.String(self.mode)},signature='sv'),timeout=8)
 
     def close(self):
-        self.target = None
+        self.notify_path=self.target=None
         if self.device:
             try:
                 self.device.Disconnect(timeout=5)

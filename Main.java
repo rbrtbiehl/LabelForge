@@ -1,5 +1,6 @@
 package org.labelforge.studio;
 import android.app.*;
+import android.print.*;
 import android.bluetooth.*;
 import android.bluetooth.le.*;
 import android.content.*;
@@ -271,13 +272,54 @@ public class Main extends Activity {
     h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
    }).start();
   }
+  @JavascriptInterface public void reconnect(){h.post(()->{
+   if(connected()||busy||link!=null||scanner!=null||serial!=null)return;
+   try{
+    String address=getPreferences(MODE_PRIVATE).getString("lastBLE","");
+    if(!BluetoothAdapter.checkBluetoothAddress(address))return;
+    if(Build.VERSION.SDK_INT>=31&&checkSelfPermission("android.permission.BLUETOOTH_CONNECT")!=PackageManager.PERMISSION_GRANTED)return;
+    BluetoothAdapter a=getSystemService(BluetoothManager.class).getAdapter();
+    if(a!=null&&a.isEnabled())open(a.getRemoteDevice(address));
+   }catch(Exception ignored){update("Reconnect unavailable • connect manually");}
+  });}
+  @JavascriptInterface public void probe(){h.post(()->probeStatus());}
   @JavascriptInterface public void connect(){h.post(()->{if(!busy){if(link!=null||serial!=null)close("Disconnected");else{pairedMode=false;scan();}}});}
   @JavascriptInterface public void classic(){h.post(()->{if(!busy){close("Classic mode");pairedMode=true;scan();}});}
   @JavascriptInterface public void stop(){h.post(()->close("Stopped. Power cycle printer before retrying."));}
-  @JavascriptInterface public void save(String data,boolean png){h.post(()->{
+  @JavascriptInterface public void systemPrint(String data,int mm,int dots){
+   h.post(()->{
+    if(busy||probing||dots<96||dots>2400||mm<6||mm>50||data.length()>1048576)return;
+    try{
+     byte[] pdf=android.util.Base64.decode(data,0);
+     int height=Math.round(mm*1000f/25.4f);
+     PrintAttributes.MediaSize size=new PrintAttributes.MediaSize("labelforge","LabelForge",Math.round(height*dots/96f),height);
+     PrintAttributes opts=new PrintAttributes.Builder().setMediaSize(size).setMinMargins(PrintAttributes.Margins.NO_MARGINS).build();
+     getSystemService(PrintManager.class).print("LabelForge",new PrintDocumentAdapter(){
+      public void onLayout(PrintAttributes a,PrintAttributes b,CancellationSignal cancel,LayoutResultCallback cb,Bundle extras){
+       if(cancel.isCanceled()){cb.onLayoutCancelled();return;}
+       cb.onLayoutFinished(new PrintDocumentInfo.Builder("Label.pdf").setPageCount(1).build(),true);
+      }
+      public void onWrite(PageRange[] ranges,ParcelFileDescriptor dest,CancellationSignal cancel,WriteResultCallback cb){
+       try(OutputStream stream=new ParcelFileDescriptor.AutoCloseOutputStream(dest)){
+        if(cancel.isCanceled()){cb.onWriteCancelled();return;}
+        stream.write(pdf);
+       }catch(IOException error){cb.onWriteFailed("Unable to write page");return;}
+       if(cancel.isCanceled())cb.onWriteCancelled();else cb.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+      }
+     },opts);
+    }catch(Exception e){update("System printing unavailable. Export PDF.");}
+   });
+  }
+  @JavascriptInterface public void exportFile(String data,String fmt){
+   if("pdf".equals(fmt)||"svg".equals(fmt))saveAs(data,"pdf".equals(fmt)?"application/pdf":"image/svg+xml","Label."+fmt);
+  }
+  @JavascriptInterface public void save(String data,boolean png){
+   saveAs(data,png?"image/png":"application/json",png?"Label.png":"LabelForge.json");
+  }
+  private void saveAs(String data,String mime,String name){h.post(()->{
    if(export!=null)return;
    export=android.util.Base64.decode(data,0);
-   startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(png?"image/png":"application/json").putExtra(Intent.EXTRA_TITLE,png?"Label.png":"LabelForge.json"),2);
+   startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),2);
   });}
   @JavascriptInterface public void print(String data){h.post(()->send(data));}
  }
@@ -311,7 +353,27 @@ public class Main extends Activity {
  };
  Runnable timeout=()->close("Bluetooth timeout. Check printer and reconnect.");
  void arm(){h.removeCallbacks(timeout);h.postDelayed(timeout,12000);}
+ boolean probing=false;
+ int queryIndex;
+ final String[] probes={"1f1108","1f1111","1f1112"};
+ void probeStatus(){
+  if(busy||probing||link==null||tx==null)return;
+  BluetoothGattCharacteristic rx=link.getService(tx.getService().getUuid()).getCharacteristic(UUID.fromString("0000ff03-0000-1000-8000-00805f9b34fb"));
+  BluetoothGattDescriptor config=rx==null?null:rx.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
+  if(config==null||!link.setCharacteristicNotification(rx,true)){update("Status unavailable");return;}
+  config.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+  probing=true;queryIndex=0;update("Checking printer…");arm();
+  if(!link.writeDescriptor(config))close("Status unavailable");
+ }
+ void nextProbe(){
+  if(!probing||link==null)return;
+  if(queryIndex>=probes.length){probing=false;h.removeCallbacks(timeout);update("Status check complete");return;}
+  tx.setWriteType((tx.getProperties()&4)!=0?1:2);
+  tx.setValue(hex(probes[queryIndex++]));arm();
+  if(!link.writeCharacteristic(tx))close("Status unavailable");
+ }
  void close(String reason){
+  probing=false;
   h.removeCallbacks(timeout);h.removeCallbacks(pump);packets.clear();waiting=busy=false;tx=null;serialReady=false;
   BluetoothSocket old=serial;serial=null;if(old!=null)try{old.close();}catch(IOException ignored){}
   if(link!=null){link.close();link=null;}web.setKeepScreenOn(false);update(reason);
@@ -333,10 +395,30 @@ public class Main extends Activity {
      if(s.getUuid().toString().equals("0000ff00-0000-1000-8000-00805f9b34fb")&&c.getUuid().toString().equals("0000ff02-0000-1000-8000-00805f9b34fb")&&(c.getProperties()&12)!=0)tx=c;
     }
    }
-   if(status!=0||tx==null)close("Unknown profile • see Bluetooth log");else update("Connected • FF02 • print unverified");
+   if(status!=0||tx==null)close("Unknown profile • see Bluetooth log");else{
+    getPreferences(MODE_PRIVATE).edit().putString("lastBLE",g.getDevice().getAddress()).apply();
+    update("Connected • FF02 • print unverified");
+   }
   });}
+  public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor desc,int status){h.post(()->{
+   if(g!=link||!probing)return;
+   if(status!=0){close("Status notifications unavailable");return;}
+   nextProbe();
+  });}
+  public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){
+   byte[] data=c.getValue();
+   if(data==null||data.length>256)return;
+   JSONArray values=new JSONArray();
+   for(byte b:data)values.put(b&255);
+   h.post(()->{if(g==link)web.evaluateJavascript("deviceReport("+values+")",null);});
+  }
   public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int status){h.post(()->{
-   if(g!=link||!waiting)return;
+   if(g!=link)return;
+   if(probing){
+    if(status!=0){close("Status query failed");return;}
+    h.postDelayed(()->{if(g==link)nextProbe();},250);return;
+   }
+   if(!waiting)return;
    h.removeCallbacks(timeout);waiting=false;
    if(status!=0){close("Write failed "+status);return;}
    h.postDelayed(pump,packets.remove().length<20?120:22);
@@ -344,12 +426,15 @@ public class Main extends Activity {
  };
  byte[] hex(String s){byte[] b=new byte[s.length()/2];for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);return b;}
  void send(String data){
-  if(busy||!connected()){update("Connect to a P12 first");return;}
+  if(busy||probing||!connected()){update("Connect to a P12 first");return;}
   try{
    JSONArray jobs=new JSONArray(data);if(jobs.length()<1||jobs.length()>50)throw new Exception();
    for(int j=0;j<jobs.length();j++){
     byte[] raster=android.util.Base64.decode(jobs.getString(j),0);int w=raster.length/12;
     if(w<96||w>2400||raster.length%12!=0)throw new Exception();
+    boolean ink=false;
+    for(byte value:raster)if(value!=0){ink=true;break;}
+    if(!ink)throw new Exception();
     for(String s:"1f1138 1f11111f11121f11091f1113 1f1109 1f11191f1111 1f1119 1f1107".split(" "))packets.add(hex(s));
     packets.add(new byte[]{27,64,29,118,48,0,12,0,(byte)w,(byte)(w>>8)});
     for(int i=0;i<raster.length;i+=20)packets.add(Arrays.copyOfRange(raster,i,Math.min(i+20,raster.length)));

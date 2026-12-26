@@ -68,11 +68,11 @@ with sync_playwright() as p:
  E("updateLayer({locked:false});duplicateLayer();removeLayer();review()")
  assert E("modal.open"),E("$('#toast').textContent")
  E("modal.close();backup()")
- page.wait_for_function('!!window.data')
+ page.wait_for_function('()=>!!window.data')
  data=base64.b64decode(E('window.data'))
  E("load({});$('#file').click=()=>{};restore()")
  page.set_input_files('#file',{'name':'saved.json','mimeType':'application/json','buffer':data})
- page.wait_for_function("shelf.length===1")
+ page.wait_for_function("()=>shelf.length===1")
  E("load(shelf[0])")
  assert E("d.layers.length===5&&tab===4")
  for w in [320,390,768,1100]:

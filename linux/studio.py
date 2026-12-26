@@ -10,8 +10,8 @@ from p12 import Printer, transmit, validate
 HOME = (Path(__file__).resolve().parents[1]/'assets/index.html').as_uri()
 BRIDGE = """
 const post=(action,...args)=>window.webkit.messageHandlers.forge.postMessage(JSON.stringify([action,...args]));
-window.Forge={linux:true,installUpdate:v=>post("installUpdate",v),updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
- print:data=>post('print',data),save:(data,png)=>post('save',data,png)};
+window.Forge={linux:true,reconnect:()=>post("reconnect"),probe:()=>post("probe"),installUpdate:v=>post("installUpdate",v),updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
+ systemPrint:(data,mm,dots)=>post("system",data,mm,dots),exportFile:(data,fmt)=>post("export",data,fmt),print:data=>post('print',data),save:(data,png)=>post('save',data,png)};
 """
 
 class Studio(Gtk.Application):
@@ -22,6 +22,7 @@ class Studio(Gtk.Application):
         self.pending = self.sending = False
         self.log = []
         self.installing = False
+        self.last=Path(GLib.get_user_config_dir())/"labelforge"/"last-ble"
 
     def do_activate(self):
         if self.get_active_window():
@@ -97,7 +98,28 @@ class Studio(Gtk.Application):
             return
         key = list(devices)[choice-1]
         self.status('Connecting…')
-        self.run_task(lambda:self.printer.open(key),lambda _:self.status(devices[key]+' • BLE ready'))
+        def opened(_):
+            try:
+                self.last.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+                self.last.write_text(str(key))
+            except OSError:
+                pass
+            self.status(devices[key]+' • BLE ready')
+        self.run_task(lambda:self.printer.open(key),opened)
+    def reconnect(self,devices):
+        try:
+            key=self.last.read_text()
+        except OSError:
+            return
+        if key in devices:
+            self.run_task(lambda:self.printer.open(key),lambda _:self.status("Reconnected • BLE ready"))
+        else:
+            self.status("Previous P12 unavailable • connect manually")
+    def report(self,packets):
+        self.status("Status check complete" if packets else "No BLE status available")
+        for packet in packets:
+            self.view.evaluate_javascript('deviceReport('+json.dumps(packet)+')',-1,None,None,None,None,None)
+
 
     def message(self,manager,result):
         if self.view.get_uri()!=HOME:
@@ -141,12 +163,22 @@ class Studio(Gtk.Application):
             local_ai.query(*args,reply)
         elif action=='stop':
             self.cancel.set()
+        elif action=='export' and args[1] in ('pdf','svg'):
+            self.save(args[0],False,args[1])
         elif action=='save':
             self.save(*args)
         elif self.pending:
             if action=='print':
                 self.status('Bluetooth busy • request ignored')
             return
+        elif action=='system':
+            self.system_dialog(*args)
+        elif action=='probe' and self.printer.target is not None:
+            self.status("Checking printer…")
+            self.run_task(self.printer.read_status,self.report)
+        elif action=='reconnect' and self.last.exists() and self.printer.target is None:
+            self.status("Looking for previous printer…")
+            self.run_task(self.printer.discover,self.reconnect)
         elif action=='connect':
             if self.printer.target is not None:
                 self.run_task(self.printer.close,lambda _:self.status('Disconnected'))
@@ -168,11 +200,42 @@ class Studio(Gtk.Application):
             self.run_task(lambda:transmit(labels,self.printer.write,self.cancel),
                           lambda _:self.status('Sent via Bluetooth • check printed tape'))
 
-    def save(self,data,png):
+    def system_dialog(self,data,mm,dots):
+        import io
+        try:
+            import cairo
+            gi.require_foreign("cairo")
+            if mm not in (6,9,12,14,15,18,24,30,40,50) or not 96<=dots<=2400:
+                raise ValueError("Invalid media dimensions")
+            image=cairo.ImageSurface.create_from_png(io.BytesIO(base64.b64decode(data,validate=True)))
+            if image.get_width()!=dots or image.get_height()!=96:
+                raise ValueError("Preview dimensions changed")
+            length=mm*dots/96
+            paper=Gtk.PaperSize.new_custom("labelforge","LabelForge",length,mm,Gtk.Unit.MM)
+            setup=Gtk.PageSetup()
+            setup.set_paper_size(paper)
+            for side in ("top","bottom","left","right"):
+                getattr(setup,"set_"+side+"_margin")(0,Gtk.Unit.MM)
+            op=Gtk.PrintOperation()
+            op.set_default_page_setup(setup)
+            op.set_unit(Gtk.Unit.MM)
+            op.set_n_pages(1)
+            def draw(operation,context,page):
+                cr=context.get_cairo_context()
+                cr.scale(mm/96,mm/96)
+                cr.set_source_surface(image,0,0)
+                cr.get_source().set_filter(cairo.FILTER_NEAREST)
+                cr.paint()
+            op.connect("draw-page",draw)
+            op.run(Gtk.PrintOperationAction.PRINT_DIALOG,self.win)
+        except Exception as error:
+            self.status("System printer unavailable. Export PDF. "+str(error))
+
+    def save(self,data,png,fmt=None):
         dlg = Gtk.FileChooserDialog(title='Export',transient_for=self.win,action=Gtk.FileChooserAction.SAVE)
         dlg.add_buttons('Cancel',Gtk.ResponseType.CANCEL,'Save',Gtk.ResponseType.OK)
         dlg.set_do_overwrite_confirmation(True)
-        dlg.set_current_name('Label.png' if png else 'LabelForge.json')
+        dlg.set_current_name('Label.'+fmt if fmt else 'Label.png' if png else 'LabelForge.json')
         try:
             if dlg.run()==Gtk.ResponseType.OK:
                 Path(dlg.get_filename()).write_bytes(base64.b64decode(data,validate=True))
