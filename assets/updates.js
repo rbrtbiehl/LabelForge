@@ -1,12 +1,12 @@
 "use strict";
-const installedVersion="1.1.1";
+const installedVersion="1.5.0";
 let checkSerial=0, startupToken=0, installing=false, offered="";
 const startupEnabled=()=>localStorage.getItem("checkAtLaunch")!=="off";
 
 window.addEventListener("DOMContentLoaded",()=>{
   if(native?.updates && startupEnabled()){
     startupToken=++checkSerial;
-    native.updates(startupToken);
+    checkChannel(startupToken);
   }
 });
 
@@ -15,8 +15,11 @@ function updateDialog(message){
     '<p id="updateStatus" role="status"></p><div id="updateActions"></div>'+
     '<p>Save your work before installing. Your system will ask for confirmation.</p>'+
     '<label><input type="checkbox" id="checkAtLaunch"> Check GitHub when LabelForge opens</label>'+
-    btn("Open GitHub releases","native.releases()"));
+    (native?.beta?'<label>Channel<select id="channel"><option>Stable</option><option>Beta</option></select></label>':"")+
+    btn("Open GitHub releases" ,"native.releases()"));
   $("#updateStatus").textContent=message;
+  const channel=$("#channel");
+  if(channel){channel.value=read("channel","Stable");channel.onchange=()=>{store("channel",channel.value);checkUpdates()}}
   const toggle=$("#checkAtLaunch");
   toggle.checked=startupEnabled();
   toggle.onchange=()=>localStorage.setItem("checkAtLaunch",toggle.checked?"on":"off");
@@ -24,7 +27,7 @@ function updateDialog(message){
 function checkUpdates(){
   if(installing){updateDialog("Preparing installer…");return}
   updateDialog("Checking GitHub for stable releases…");
-  native.updates(++checkSerial);
+  checkChannel(++checkSerial);
 }
 function updateResult(token,version){
   const auto=token===startupToken;
@@ -72,4 +75,20 @@ function installerResult(message){
   if(!$("#updateStatus"))return;
   $("#updateStatus").textContent=message;
   updateActions();
+}
+function checkChannel(id){
+ offered="";
+ if(native?.beta&&read("channel","Stable")==="Beta")native.beta(id);
+ else native.updates(id);
+}
+function betaResult(id,tag){
+ if(id!==checkSerial)return;
+ const valid=/^v\d+\.\d+\.\d+-beta\.\d+$/.test(tag);
+ const local=installedVersion.split(".").map(Number);
+ const newer=valid&&(tag.slice(1).split("-")[0].split(".").map((v,i)=>Number(v)-local[i]).find(Boolean)||0)>0;
+ if(id===startupToken){
+   if(!newer||read("betaSeen","")===tag||busy||modal.open)return;
+   store("betaSeen",tag);
+ }else if(!modal.open||!$("#updateStatus"))return;
+ updateDialog(newer?"Preview available · "+tag+". Review the release and install manually from GitHub.":tag==="error"?"Could not check beta releases.":"No newer beta found. Switch to Stable for regular updates.");
 }

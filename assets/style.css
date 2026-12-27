@@ -412,3 +412,12 @@ section,article,.mat{min-width:0}.ruler{max-width:100%}section>.row small{min-wi
 #helpResults li{margin:0 0 .72em}
 #helpResults summary{font-weight:650}
 #helpResults li::marker{color:var(--sub);font-weight:650}
+.samples span{white-space:normal;overflow-wrap:anywhere;line-height:1.18}
+.proCard{display:block;border:1px solid var(--light);border-radius:14px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.proCard canvas,.proCard img,#artSample{display:block;max-width:100%;max-height:140px;margin:10px auto;image-rendering:pixelated;background:white}
+#actual{overflow:auto;padding:16px 0;background:#29453b}
+#actual canvas{display:block;max-width:none;image-rendering:pixelated}
+#reference{border:solid currentColor;border-width:0 2px 2px;height:12px;margin:8px 0}
+#quality details{padding:10px;border:1px solid var(--light);border-radius:10px}
+#quality summary{cursor:pointer;font-weight:650}
+@media(max-width:440px){main section>.row:first-child{flex-wrap:wrap;gap:4px} main section>.row:first-child small{width:100%}}

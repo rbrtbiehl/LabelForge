@@ -111,6 +111,14 @@ public class Main extends Activity {
   super.onActivityResult(code,result,i);
   Uri u=result==RESULT_OK&&i!=null?i.getData():null;
   if(code==1&&picker!=null){picker.onReceiveValue(u==null?null:new Uri[]{u});picker=null;}
+  if(code==3&&result==RESULT_OK&&i!=null&&i.getExtras()!=null){
+   Object data=i.getExtras().get("data");
+   if(data instanceof android.graphics.Bitmap){
+    ByteArrayOutputStream image=new ByteArrayOutputStream();
+    ((android.graphics.Bitmap)data).compress(android.graphics.Bitmap.CompressFormat.JPEG,95,image);
+    web.evaluateJavascript("cameraResult("+JSONObject.quote(android.util.Base64.encodeToString(image.toByteArray(),2))+")",null);
+   }else update("Import a photo instead");
+  }
   if(code==2){
    if(u!=null)try(OutputStream o=getContentResolver().openOutputStream(u)){o.write(export);update("File saved");}catch(Exception e){update("Save failed");}
    export=null;
@@ -243,15 +251,50 @@ public class Main extends Activity {
     h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
    }).start();
   }
+  @JavascriptInterface public void paired(int id,String config,String action,String payload){
+   new Thread(()->{
+    String result="",error="";
+    javax.net.ssl.HttpsURLConnection conn=null;
+    try{
+     if(!Arrays.asList("ai","sync","scan","ocr").contains(action))throw new IOException();
+     JSONObject pair=new JSONObject(config);
+     String host=pair.getString("host");
+     if(!host.matches("(10|127|192[.]168|172[.](1[6-9]|2[0-9]|3[01]))[.][0-9.]+")||host.split("[.]").length!=4)throw new IOException();
+     java.security.cert.Certificate cert=java.security.cert.CertificateFactory.getInstance("X.509")
+       .generateCertificate(new ByteArrayInputStream(pair.getString("cert").getBytes("UTF-8")));
+     java.security.KeyStore keys=java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+     keys.load(null,null);keys.setCertificateEntry("companion",cert);
+     javax.net.ssl.TrustManagerFactory trust=javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+     trust.init(keys);
+     javax.net.ssl.SSLContext tls=javax.net.ssl.SSLContext.getInstance("TLS");
+     tls.init(null,trust.getTrustManagers(),null);
+     conn=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://"+host+":18443/"+action).openConnection(java.net.Proxy.NO_PROXY);
+     conn.setSSLSocketFactory(tls.getSocketFactory());conn.setInstanceFollowRedirects(false);
+     conn.setConnectTimeout(5000);conn.setReadTimeout(125000);
+     conn.setDoOutput(true);conn.setRequestProperty("Authorization","Bearer "+pair.getString("token"));
+     byte[] data=payload.getBytes("UTF-8");conn.setFixedLengthStreamingMode(data.length);
+     try(OutputStream out=conn.getOutputStream()){out.write(data);}
+     if(conn.getResponseCode()!=200)throw new IOException();
+     try(InputStream in=conn.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+      byte[] chunk=new byte[8192];int n;
+      while((n=in.read(chunk))!=-1){if(buf.size()+n>6291456)throw new IOException();buf.write(chunk,0,n);}
+      result=buf.toString("UTF-8");
+     }
+    }catch(Exception e){error="Check the paired server and installed tools.";}
+    finally{if(conn!=null)conn.disconnect();}
+    String js="pairedReply("+id+","+JSONObject.quote(result)+","+JSONObject.quote(error)+")";
+    h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
+   }).start();
+  }
   @JavascriptInterface public void ai(int id,String payload){
    new Thread(()->{
     String result="",error="";
     java.net.HttpURLConnection conn=null;
     try{
-     boolean generate=!payload.isEmpty();
+     boolean stats="stats".equals(payload),generate=!stats&&!payload.isEmpty();
      if(generate && new JSONObject(payload).getString("model").toLowerCase(Locale.ROOT).contains("cloud"))
       throw new IOException("Local models only");
-     java.net.URL url=new java.net.URL("http://127.0.0.1:11434/api/"+(generate?"generate":"tags"));
+     java.net.URL url=new java.net.URL("http://127.0.0.1:11434/api/"+(stats?"ps":generate?"generate":"tags"));
      conn=(java.net.HttpURLConnection)url.openConnection(java.net.Proxy.NO_PROXY);
      conn.setInstanceFollowRedirects(false);
      conn.setConnectTimeout(4000);conn.setReadTimeout(120000);
@@ -313,7 +356,28 @@ public class Main extends Activity {
     }catch(Exception e){update("System printing unavailable. Export PDF.");}
    });
   }
+  @JavascriptInterface public void camera(){
+   h.post(()->{try{startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),3);}
+    catch(Exception e){update("Camera unavailable. Import a photo instead.");}});
+  }
+  @JavascriptInterface public void beta(int id){
+   new Thread(()->{
+    String tag="";
+    try{
+     ByteArrayOutputStream output=new ByteArrayOutputStream();
+     fetch("https://api.github.com/repos/"+REPOSITORY+"/releases?per_page=20",output,1048576);
+     JSONArray list=new JSONArray(output.toString("UTF-8"));
+     for(int i=0;i<list.length();i++){
+      JSONObject r=list.getJSONObject(i);
+      if(!r.optBoolean("draft")&&r.optBoolean("prerelease")&&r.optString("tag_name").matches("v[0-9]+[.][0-9]+[.][0-9]+-beta[.][0-9]+")){tag=r.getString("tag_name");break;}
+     }
+    }catch(Exception e){tag="error";}
+    String js="betaResult("+id+","+JSONObject.quote(tag)+")";
+    h.post(()->{if(!isDestroyed())web.evaluateJavascript(js,null);});
+   }).start();
+  }
   @JavascriptInterface public void exportFile(String data,String fmt){
+   if("bin".equals(fmt)||"zpl".equals(fmt))saveAs(data,"application/octet-stream","Label."+fmt);
    if("pdf".equals(fmt)||"svg".equals(fmt))saveAs(data,"pdf".equals(fmt)?"application/pdf":"image/svg+xml","Label."+fmt);
   }
   @JavascriptInterface public void save(String data,boolean png){

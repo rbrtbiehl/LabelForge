@@ -83,13 +83,13 @@ function queueMenu(){
   dialog("Print queue",'<p>Held jobs keep their original artwork. Review each before sending. A stopped job may have reached the printer.</p>'+
     (busy?btn("Stop active job","native.stop();modal.close()"):"")+
     (queue.map((j,i)=>'<div class="row">'+btn("Review · "+esc(j.design.name||j.design.headline||j.design.type)+" × "+j.n*j.items.length,"reviewHeld("+i+")")+btn("Cancel","cancelHeld("+i+")")+'</div>').join("")||"<p>No held jobs</p>")+
-    '<h3>Output log</h3>'+receipts.map((r,i)=>'<p>'+esc(new Date(r.time).toLocaleString())+' · '+r.count+' · '+esc(r.state)+'</p>'+
+    '<h3>Output log</h3>'+btn("Confirmed reprints","reprints()")+''+receipts.map((r,i)=>'<p>'+esc(new Date(r.time).toLocaleString())+' · '+r.count+' · '+esc(r.state)+'</p>'+
       (busy?"":grid(btn("Tape checked","confirmOutput("+i+",true)"),btn("Missing / partial","confirmOutput("+i+",false)")))).join(""));
 }
 function confirmOutput(i,ok){
   const list=read("receipts",[]);
   list[i].state=ok?"Confirmed by operator":"Missing or partial · check tape";
-  if(store("receipts",list))queueMenu();
+  if(store("receipts",list)){deductRoll(list[i],ok);queueMenu()}
 }
 function cancelHeld(i){
   const queue=read("held",[]);queue.splice(i,1);
@@ -108,7 +108,7 @@ function jobKey(items){
   }
   return a+":"+b;
 }
-function reserveJob(items,n,index){
+function reserveJob(items,n,index,source=d){
   const key=jobKey(items),list=read("receipts",[]);
   const queue=index===null?null:read("held",[]);
   if(queue&&(!queue[index]||jobKey(queue[index].items)!==key)){
@@ -119,12 +119,13 @@ function reserveJob(items,n,index){
   if(checkingDevice||!ready||busy||deviceStatus.tape==="empty"||deviceStatus.lid==="open"){
     notice("Check printer connection, tape and lid");return false;
   }
-  const record={key,count:items.length*n,time:Date.now(),state:"Requested · output unknown"};
+  const record={key,profile:profile().name,mm:items.reduce((a,v)=>a+(v.mm+profile().feed)*n,0),count:items.length*n,time:Date.now(),state:"Requested · output unknown"};
   if(!store("receipts",[record,...list].slice(0,50)))return false;
   if(queue){
     queue.splice(index,1);
     if(!store("held",queue)){store("receipts",list);return false;}
   }
+  cacheOutput(record,items,source);
   activeRequest=record.time;return true;
 }
 function finishReceipt(msg){

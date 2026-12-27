@@ -1,4 +1,33 @@
-# LabelForge 1.1.1 · Current stable · Linux Mint and Android
+# LabelForge 1.5.0 · Current stable
+
+Design and print monochrome labels on Linux Mint and Android. The editor works offline with 1,631 templates, 507 typefaces and 31 collections. Open **Tools → Learn** for a walkthrough or **Tools → Help & how-to** for searchable instructions.
+
+[Linux installer](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/LabelForge-1.5.0.deb) · [Android APK](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/LabelForge-1.5.0.apk) · [Optional template packs](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/LabelForge-1.5.0-packs.zip) · [Checksums](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/SHA256SUMS)
+
+Export a backup before upgrading. The packs duplicate built-in categories. Extract and import individual JSON files only if you want editable library copies. On Linux, run `./Preview.sh` from the source folder to try a separate library and printer settings.
+
+### Testing status
+
+The Linux editor and local Ollama workflow have been tested on desktop. The Android APK was signed and the print packets compared against Linux. Physical Android operation, camera capture, cross-device sync and the new thermal exports still need hardware testing. The earlier 40 mm and 60 mm Linux P12 strips passed. Check a single strip before printing a batch.
+
+## New in 1.5.0
+
+- Choose Tools → Learn for five guided exercises. Batch → Map CSV columns loads a header row and up to 50 data rows into {name} and {note}.
+- Tools → Desktop link supports optional automatic merges every five minutes while open. This is an additive shared library. Edits can produce two versions and deleted records can return. Pair only trusted devices. The desktop copy is stored in library.json beside the pairing file. Back up libraries first.
+- Linux can read photos locally with tesseract-ocr, python3-pil and libzbar0. Camera capture uses ffmpeg and /dev/video0. Android uses the camera app thumbnail or a full photo via the picker, then the paired Linux companion for recognition. Confirm before sending. Use a full photo for small type. Confirm text manually.
+- Tools → Tape inventory stores remaining tape and spare rolls per profile. Set the starting length before sending. Only Tape checked jobs deduct estimates. Correct partial prints manually. Raw ZPL and ESC/POS exports use a 96-dot raster, independent of the system output width. These files are untested on physical printers.
+- Tools → Recovery & versions offers a 15-minute local check for changes while the app is open. Keep an external backup too. Stable updates remain the default. The optional Beta feed checks recent GitHub prereleases with tags like v1.6.0-beta.1 and links to Releases for manual installation.
+
+Use Local AI to edit a quick design, preview variations, match a saved style or reorganize layers. Layout repair uses deterministic spacing. Model manager lists local models, disk sizes and Ollama memory usage. For remote Ollama on a trusted LAN only, run `python3 linux/companion.py PRIVATE_IPV4` on Linux with OpenSSL installed. Privately transfer the generated pair.json to the desired device and import under Tools → Desktop link. It contains an access token for AI, image recognition and shared library data. Never share key.pem. Stop the server with Ctrl+C. To revoke all pairings, stop it and move pair.json out of its directory before restarting. Certificates last one year. No port forwarding. Disconnect switches AI back to this device.
+
+Open Tools → Workspaces to select General, Kitchen, Workshop, Business or Cannabis. Export built-in collections as portable JSON packs. Use Frames and choose a top motif for paired borders. The catalog includes 1,631 editable presets, 507 typefaces, 512 frame options including None, 11,264 expression variants across 64 comic subjects, and badge combinations of existing symbols. Fontsource supplied the additional 318 Latin font files with individual licenses in assets.
+
+
+Open **Studio** next to Expand. Smart layout previews the first label and checks the other rows for fit. Shortest finds a shared whole-millimeter length for quick layouts with at least 14-dot type. Inspect print flags thin lines, dense coverage and overlapping bounds. Use a ruler to calibrate Actual size after changing screens or zoom. Always verify codes on tape.
+
+Use **Layers → Select multiple** to arrange unlocked objects. Drag a grouped member to move the group. Duplicate copies the group. Logo layers and quick logos support Image studio. Browse fonts has a live sample field. Brand kits and the last ten cached jobs (subject to space) stay on this device outside design backups. Only operator-confirmed jobs appear under Confirmed reprints. Review frozen dates and lot codes carefully. Matching sets creates individual strip previews from quick fields.
+
+Run `python3 tests/pro.py` with Playwright and Chromium for simulated studio and reprint checks.
 
 [Download the latest stable release](https://github.com/rbrtbiehl/LabelForge/releases/latest). Choose the DEB for Linux Mint or the APK for Android. Back up your designs before updating.
 
@@ -38,7 +67,7 @@ Local AI offers several layouts for the same wording and can remember a preferre
 
 ## Install
 
-Run ./LabelForge from the extracted source folder on Linux, or install the .deb and open LabelForge from the application menu. The desktop app requires Python 3, GTK 3, WebKitGTK 4.1, python3-gi, python3-dbus and BlueZ. Install python3-gi-cairo for system printing. Use the same launch location for consistent WebKit storage. Back up designs before switching installations. Android 8+ needs a current System WebView. The public Android app uses the org.labelforge.studio identifier and a separate signing key. Export a JSON backup before switching from a private preview. Import that file from Studio tools in the new app. The two apps share an editor and JSON backup format. They do not sync automatically.
+Run ./LabelForge from the extracted source folder on Linux, or install the .deb and open LabelForge from the application menu. The desktop app requires Python 3, GTK 3, WebKitGTK 4.1, python3-gi, python3-dbus and BlueZ. Install python3-gi-cairo for system printing. Use the same launch location for consistent WebKit storage. Back up designs before switching installations. Android 8+ needs a current System WebView. The public Android app uses the org.labelforge.studio identifier and a separate signing key. Export a JSON backup before switching from a private preview. Import that file from Studio tools in the new app. The two apps share an editor and JSON backup format. Automatic merging is off until you pair a desktop and enable it.
 
 ## Print quantity and updates
 
@@ -53,11 +82,11 @@ Choose **Later** to skip this launch. **Install** downloads the matching package
 
 Use Switch label type to choose Psychedelic, Edibles or Rosin jars. Each contains 12 editable layouts. The rosin designs are 36–76 mm strips before mechanical feed, for 12 mm continuous tape. Measure the jar before choosing a length. The edible templates distinguish THC per piece from THC per package. Enter the verified amount with units. These examples do not establish regulatory compliance.
 
-Under Artwork → Comedy, filter by character group, character, eye expression and mouth. The 3,840 combinations use 64 original drawings, 12 expressions and five mouths. Labels are stored locally and are never included in the software packages.
+Under Artwork → Comedy, filter by character group, character, eye expression and mouth. The 11,264 combinations use 64 original drawings, 22 expressions and eight mouths. Labels are stored locally and are never included in the software packages.
 
 ## Create a label
 
-Use Switch label type above the preview to browse 479 templates across 16 categories. Templates shows a mix of categories. Search or filter without changing your draft. Cannabis has 127 presets and its own Artwork filter with 80 custom marks and 30 new engraved illustrations. The library contains 352 other presets. New label starts a simple text strip. Undo restores the previous draft, including after a template change. Designs holds saved copies and recent requests. Choose a card, fill in product fields with verified data and units, and adjust both lines. Brackets mark missing values. Review blocks unfilled product fields. The templates are editable starting points and carry no compliance certification. Check every claim, warning and value yourself.
+Use Switch label type above the preview to browse 1,631 templates across 31 categories. Templates shows a mix of categories. Search or filter without changing your draft. Cannabis has 127 presets and its own Artwork filter with 80 custom marks and 30 new engraved illustrations. The library contains other presets across the remaining categories. New label starts a simple text strip. Undo restores the previous draft, including after a template change. Designs holds saved copies and recent requests. Choose a card, fill in product fields with verified data and units, and adjust both lines. Brackets mark missing values. Review blocks unfilled product fields. The templates are editable starting points and carry no compliance certification. Check every claim, warning and value yourself.
 
 Available product tokens include {brand}, {strain}, {kind}, {weight}, {lot}, {thc}, {cbd}, {terps}, {harvest} and {packed}. Templates start fresh. Save a copy to reuse populated fields. Browse fonts previews the current first line in 189 bundled typefaces. Artwork has 20,574 searchable icon names including aliases, theme filters and image import. The Frames gallery offers 28 borders and a borderless option. The app stores designs and recent requests locally.
 
@@ -75,9 +104,9 @@ Layer coordinates use horizontal center as a percentage and vertical center in d
 
 ## Local AI
 
-Open Local AI, choose an installed Ollama text model and describe the label. The default is qwen2.5:7b when present. Try “Vintage cannabis jar label for Blue Dream with leaf art and room for net weight”. Inspect the preview and select Use this draft to edit it. Undo returns to the previous design. Models can misread a prompt or invent text. The draft has no print, file or Bluetooth controls. Only your prompt, generation settings, schema and design instructions are sent to the local Ollama service. Use a trusted local installation and locally stored models. No models are bundled or pulled.
+Open Local AI, choose an installed Ollama text model and describe the label. The default is qwen2.5:7b when present. Try “Vintage cannabis jar label for Blue Dream with leaf art and room for net weight”. Inspect the preview and select Use this draft to edit it. Undo returns to the previous design. Models can misread a prompt or invent text. The draft has no print, file or Bluetooth controls. Generation sends your prompt, settings and schema to Ollama. Editing also sends the quick wording and selected style. Use a trusted local installation and locally stored models. No models are bundled or pulled.
 
-The AI clients use only the fixed loopback address 127.0.0.1 port 11434, without redirects. Android requests INTERNET for local AI and GitHub updates. The editor and Bluetooth features work without Ollama. Android can use a compatible local Ollama service or reach desktop through an authorized USB debugging connection. With adb installed and the selected Android device connected, run:
+Without pairing the AI clients use the loopback address 127.0.0.1 port 11434, without redirects. Android requests INTERNET for local AI and GitHub updates. The editor and Bluetooth features work without Ollama. Android can use a compatible local Ollama service or reach desktop through an authorized USB debugging connection. With adb installed and the selected Android device connected, run:
 
     adb reverse tcp:11434 tcp:11434
 
@@ -123,10 +152,12 @@ The default build uses a local development key under sdk. For your own distribut
 
 Run python3 test.py, tests/library_limits.py, tests/studio_plus.py, tests/print_review.py, tests/updates.py (after packaging), tests/ornaments.py, tests/collections_ui.py, tests/comedy.py and tests/editor.py with Python Playwright, Pillow and installed Playwright Chromium or set CHROME to a Chromium binary. Tests use a simulated Android bridge and locally intercepted assets, cover four widths, templates, CSV, logo and font imports, backups, batch limits, code rendering, clipping, persistence and byte comparison with Pillow. They do not exercise the native transport. No node build or remote assets needed.
 
+For the optional pack archive run `python3 tests/export_packs.py` after packaging. The script validates each collection and refreshes SHA256SUMS. Additional tests include tests/packs.py, tests/ai_edit.py and tests/workflow.py. The loopback test tests/companion_test.py needs a local Ollama model, Tesseract, Pillow, libzbar, OpenSSL and an available loopback port 18443.
+
 ## References and credits
 
 Experimental status query and reply values follow the [TapeSmith status module](https://github.com/essendyx/tapesmith/blob/main/src/tapesmith/status.py) and [decoder](https://github.com/essendyx/tapesmith/blob/main/src/tapesmith/protocol/status.py).
 
 - P12 command format checked against https://pypi.org/project/phomemo-p12-tools/0.0.5/ and https://github.com/essendyx/tapesmith/tree/main/src/tapesmith/device/profiles
 - Experimental GATT profile reference https://github.com/essendyx/tapesmith/blob/main/src/tapesmith/transport/ble.py
-- Lucide 0.468.0 and lucide-static 1.96.0 icons, Material Design Icons 7.4.47, Tabler Icons 3.62.0, 186 additional Fontsource Latin fonts, Oswald, Lora, Space Grotesk, JsBarcode Code128, Papa Parse and Kazuhiko Arase's qrcode-generator. Licenses and notices in assets.
+- Lucide 0.468.0 and lucide-static 1.96.0 icons, Material Design Icons 7.4.47, Tabler Icons 3.62.0, 504 additional Fontsource Latin fonts, Oswald, Lora, Space Grotesk, JsBarcode Code128, Papa Parse and Kazuhiko Arase's qrcode-generator. Licenses and notices in assets.

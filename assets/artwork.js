@@ -54,6 +54,7 @@ function botanicalMark(g,key,size){
   g.restore();
 }
 function paintSymbol(g,k,size){
+  if(badges.has(k))return paintBadge(g,k,size);
   if(k.startsWith("psychedelic-"))return vision(g,k,size);
   if(k.startsWith("comic-"))return comic(g,k,size);
   if(k.startsWith("cannabis-engraved-"))return engraving(g,k,size);

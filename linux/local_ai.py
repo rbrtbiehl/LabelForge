@@ -5,7 +5,9 @@ import json
 def request(payload):
     conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=120 if payload else 4)
     try:
-        if payload:
+        if payload=='stats':
+            conn.request('GET','/api/ps')
+        elif payload:
             data=json.loads(payload)
             if not isinstance(data.get('model'),str) or 'cloud' in data['model'].lower():
                 raise ValueError('Choose a local model')

@@ -4,13 +4,13 @@ import gi
 gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
 from gi.repository import Gtk, GLib, WebKit2 as WK
-import local_ai, updates
+import local_ai, updates, companion
 from p12 import Printer, transmit, validate
 
 HOME = (Path(__file__).resolve().parents[1]/'assets/index.html').as_uri()
 BRIDGE = """
 const post=(action,...args)=>window.webkit.messageHandlers.forge.postMessage(JSON.stringify([action,...args]));
-window.Forge={linux:true,reconnect:()=>post("reconnect"),probe:()=>post("probe"),installUpdate:v=>post("installUpdate",v),updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
+window.Forge={linux:true,camera:()=>post('camera'),recognize:(...args)=>post('recognize',...args),beta:id=>post('beta',id),paired:(...args)=>post("paired",...args),reconnect:()=>post("reconnect"),probe:()=>post("probe"),installUpdate:v=>post("installUpdate",v),updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
  systemPrint:(data,mm,dots)=>post("system",data,mm,dots),exportFile:(data,fmt)=>post("export",data,fmt),print:data=>post('print',data),save:(data,png)=>post('save',data,png)};
 """
 
@@ -156,6 +156,31 @@ class Studio(Gtk.Application):
                 Gtk.show_uri_on_window(self.win,updates.RELEASES,0)
             except GLib.Error:
                 self.status('No browser available')
+        elif action=='beta':
+            def beta():
+                js='betaResult(...'+json.dumps([args[0],updates.beta()])+')'
+                GLib.idle_add(self.view.evaluate_javascript,js,-1,None,None,None,None,None)
+            threading.Thread(target=beta,daemon=True).start()
+        elif action=='camera':
+            def camera():
+                import subprocess
+                try:
+                    data=subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-f','v4l2','-i','/dev/video0','-frames:v','1','-f','mjpeg','pipe:1'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True,timeout=12).stdout
+                    js='cameraResult('+json.dumps(base64.b64encode(data).decode())+')'
+                except Exception:js='notice("Camera unavailable. Import a photo instead.")'
+                GLib.idle_add(self.view.evaluate_javascript,js,-1,None,None,None,None,None)
+            threading.Thread(target=camera,daemon=True).start()
+        elif action=='recognize' and args[1] in ('ocr','scan'):
+            def recognize():
+                try:values=[args[0],companion.dispatch(args[1],args[2],None),'']
+                except Exception:values=[args[0],'','Check Tesseract, Pillow and libzbar installation.']
+                GLib.idle_add(self.view.evaluate_javascript,'pairedReply(...'+json.dumps(values)+')',-1,None,None,None,None,None)
+            threading.Thread(target=recognize,daemon=True).start()
+        elif action=='paired':
+            def paired_reply(*values):
+                script='pairedReply(...'+json.dumps(values)+')'
+                GLib.idle_add(self.view.evaluate_javascript,script,-1,None,None,None,None,None)
+            companion.query(*args,paired_reply)
         elif action=='ai':
             def reply(*values):
                 script='aiReply(...'+json.dumps(values)+')'
@@ -163,7 +188,7 @@ class Studio(Gtk.Application):
             local_ai.query(*args,reply)
         elif action=='stop':
             self.cancel.set()
-        elif action=='export' and args[1] in ('pdf','svg'):
+        elif action=='export' and args[1] in ('pdf','svg','zpl','bin'):
             self.save(args[0],False,args[1])
         elif action=='save':
             self.save(*args)

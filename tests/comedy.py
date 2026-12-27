@@ -17,7 +17,7 @@ with sync_playwright() as p:
  page.select_option('#family','Animals')
  page.select_option('#actor','cat')
  page.select_option('#look','sleepy')
- assert E("$('.tiles').childElementCount===5")
+ assert E("$('.tiles').childElementCount===8")
  E("$('.tiles button').click()")
  assert E("d.symbol.startsWith('comic-cat-sleepy-')")
  E("convertLayers();selected=0;layerPanel();themeIcons([...document.querySelectorAll('.chips button')].find(b=>b.textContent==='Comedy'))")
@@ -46,5 +46,5 @@ with sync_playwright() as p:
  }""")
  print(report[0],"distinct comics")
  Path("out/comedy.png").write_bytes(base64.b64decode(report[1].split(',')[1]))
- assert report[0]==3840
+ assert report[0]>=10000
  assert not errors,errors

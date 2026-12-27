@@ -27,9 +27,19 @@ const trims={
 };
 const pitches=[40,36,40,40,40,48,40,40,30,30,20,40,40,12,30,40,48,14,26,24,44,18,26,52];
 const borders=["Round","Square","Double","Dashed","None",...Object.keys(trims)];
-const ornamental=key=>Object.hasOwn(trims,key);
+const pairs=new Map();
+for(const top of Object.keys(trims))for(const bottom of Object.keys(trims).slice(0,21)){
+ if(top===bottom)continue;
+ const name=top+" / "+bottom;pairs.set(name,[top,bottom]);borders.push(name);
+}
+const ornamental=key=>Object.hasOwn(trims,key)||pairs.has(key);
 function sidePad(){return Math.max(d.margin*8,ornamental(d.border)?24:0)}
 function decorate(g,w,key){
+ if(pairs.has(key)){
+   pairs.get(key).forEach((part,i)=>{
+     g.save();g.beginPath();g.rect(0,i*44,w,44);g.clip();decorate(g,w,part);g.restore();
+   });return;
+ }
  const [stroke,fill]=trims[key],pitch=pitches[Object.keys(trims).indexOf(key)];
  const n=Math.max(1,Math.round((w-40)/pitch)),dx=(w-40)/n;
  const a=new Path2D(stroke),b=new Path2D(fill);
@@ -60,11 +70,11 @@ function decorate(g,w,key){
  }
  g.restore();
 }
-function frameGallery(){
- dialog("Frames & borders",btn("Browse 28 ornate templates","openTemplates(\'Ornate\')","primary")+'<p>Choose a border to apply to the current label. Use Undo to revert.</p><div class="frames"></div>');
+function frameGallery(filter=""){
+ dialog("Frames & borders",btn("Browse 28 ornate templates","openTemplates(\'Ornate\')","primary")+'<p>Choose a single motif or a paired top and bottom.</p><select id="frameFilter" aria-label="Top motif" onchange="frameGallery(this.value)"><option value="">Original frames</option>'+Object.keys(trims).map(k=>'<option '+(k===filter?"selected":"")+'>'+k+'</option>').join("")+'</select><div class="frames"></div>');
  const old=d,was=clipped;
  try{
-   for(const border of borders){
+   for(const border of borders.filter(k=>filter?pairs.get(k)?.[0]===filter:!pairs.has(k))){
      d={...base,headline:"",detail:"",type:"None",layers:[layer("Line",{hidden:true})],length:36,border};
      const button=document.createElement("button");button.className=border===old.border?"picked":"";
      button.append(render(0),document.createTextNode(border));

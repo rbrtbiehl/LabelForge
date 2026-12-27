@@ -41,7 +41,7 @@ with sync_playwright() as p:
  E("modal.close()")
 
  for i in range(E("starters.length")):
-  E(f"load(starters[{i}][1]);for(const k of productKeys(d))d[k]='Test';review()")
+  E(f"d={{...base,...starters[{i}][1]}};for(const k of productKeys(d))d[k]='Test';review()")
   assert E("modal.open"),(i,E("$('#toast').textContent"))
   E("$('#send').click()")
   assert E("sent.length===total()")

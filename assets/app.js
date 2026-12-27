@@ -125,7 +125,7 @@ const starters = [
     { headline: "LABEL", detail: "", type: "None", border: "None", length: 40 },
   ],
 ];
-addCollection();extendPresets();addEditions();collections();typeBar();
+addCollection();extendPresets();addEditions();collections();addPrintCollections();typeBar();
 // Give each category a place on the opening page.
 const queues=groups().slice(1).map(g=>starters.filter(s=>(s[2]||"Essentials")===g));
 const balanced=[];
@@ -377,6 +377,7 @@ async function prepareFace(source) {
   }
 }
 function render(n, c = bitmap(1, 96)) {
+  c.minText=Infinity;
   clipped = false;
   if (
     !d.layers.length && d.face === "Imported" &&
@@ -439,6 +440,7 @@ function render(n, c = bitmap(1, 96)) {
   function line(t, h, y) {
     if (!t) return;
     let size = Math.min(h, (h * (avail - 3)) / Math.max(1, width(t, h)));
+    c.minText=Math.min(c.minText,size);
     if (size < 9) throw Error("Text too small • increase length");
     font(size);
     let m = x.measureText(t),
@@ -664,7 +666,7 @@ function switchTab(t) {
     if(d.type==="Icon")panel.innerHTML+=artPicker();
     if (d.type === "Logo")
       panel.innerHTML +=
-        btn("Import PNG, JPEG or SVG", "picture()") +btn("Remove background","cleanImage(false)")+
+        btn("Import PNG, JPEG or SVG", "picture()") +btn("Image studio","imageStudio(false)")+btn("Remove background","cleanImage(false)")+
         field("threshold", "Black threshold", [1, 254]) +
         field("dither", "Photo dithering", ["Off", "On"]);
     if (["QR", "Barcode"].includes(d.type))
@@ -691,7 +693,7 @@ function switchTab(t) {
       '<label>One name per line • optional second column after a tab<textarea rows="4" placeholder="Item A&#10;Item B" oninput="edit(\'rows\',this.value)">' +
       esc(d.rows) +
       "</textarea></label>" +
-      btn("Import CSV • name, note", "csv()") +
+      btn("Map CSV columns","mappedCSV()")+btn("Import CSV • name, note", "csv()") +
       "<p>Use {name} and {note} in text or codes. A list overrides the sequence count. Use {n} for the number. Limit 50 labels per run.</p>" +
       grid(
         field("count", "Sequence count", [1, 50, 1, "number"]),
@@ -959,7 +961,7 @@ function toolsMenu() {
   dialog(
     "Studio tools",
     btn("Help & how-to · "+installedVersion,"helpMenu()","primary")+
-    grid(btn("Printer & tape","printerSettings()"),btn("Print queue","queueMenu()"))+
+    grid(btn("Design studio","proMenu()"),btn("Learn","tutorial()"),btn("Workspaces","workspaces()"),btn("Desktop link","linkMenu()"),btn("Printer & tape","printerSettings()"),btn("Tape inventory","tapeInventory()"))+btn("Print queue","queueMenu()")+
     btn(
       "Toggle dark mode",
       "document.body.classList.toggle('dark');store('dark',document.body.classList.contains('dark'));modal.close()",
@@ -1016,7 +1018,7 @@ function review(){
       if(clipped)throw Error("Label "+(i+1)+" needs adjustment. Check edges, text size and code dimensions.");
       const raw=raster(c);
       if(!atob(raw).split("").some(b=>b.charCodeAt(0)))throw Error("Blank label "+(i+1));
-      designs.push({raw,image:c.toDataURL(),mm:c.width/8});
+      designs.push({issues:inspectTape(c),raw,image:c.toDataURL(),mm:c.width/8});
     }
   }catch(e){notice(e.message);return}
   reviewItems(designs,d,d.repeat,null);
@@ -1026,11 +1028,12 @@ function reviewItems(designs,source,copies,heldIndex){
   dialog("Review print",
     '<label for="quantity">'+(unique===1?"Quantity":"Copies of each label")+'</label>'+
     '<div class="qty"><button id="minus" aria-label="Decrease quantity">−</button><input id="quantity" type="number" inputmode="numeric" step="1" min="1" max="'+max+'" value="'+copies+'"><button id="plus" aria-label="Increase quantity">+</button></div>'+
-    '<p id="estimate" role="status"></p><div id="printAction"></div><p id="printStatus"></p>'+
-    (heldIndex===null?btn("Hold in queue","queueCurrent()"):"<p>Held artwork · original raster, current tape rates</p>")+
+    '<div id="quality"></div><p id="estimate" role="status"></p><div id="printAction"></div><p id="printStatus"></p>'+
+    (heldIndex===undefined?"<p>Exact reprint · original dates and codes</p>":heldIndex===null?btn("Hold in queue","queueCurrent()"):"<p>Held artwork · original raster, current tape rates</p>")+
     (heldIndex===null?grid(btn("View queue","queueMenu()"),btn("Other printers","exportMenu()")):btn("View queue","queueMenu()"))+
     '<p>Check the preview before sending. Bluetooth delivery does not confirm tape output.</p>'+
     designs.map((item,i)=>'<p>Label '+(i+1)+' • '+item.mm+' mm <b class="copies"></b></p><img style="max-width:100%" src="'+item.image+'">').join(""));
+  qualityReport(designs);
   const q=$("#quantity"),action=$("#printAction");
   let sent=false;
   function valid(){return Number.isInteger(q.valueAsNumber)&&q.valueAsNumber>=1&&q.valueAsNumber<=max}
@@ -1051,11 +1054,11 @@ function reviewItems(designs,source,copies,heldIndex){
     button.onclick=()=>{
       if(button.parentNode!==action||!modal.open||busy||sent||!valid()||n!==q.valueAsNumber)return;
       if(!connected){if(!ready)connect();return}
-      if(!ready||!reserveJob(designs,n,heldIndex))return;
+      if(!ready||!reserveJob(designs,n,heldIndex??null,source||{name:"Reprint"}))return;
       sent=true;button.disabled=true;
       const jobs=designs.flatMap(v=>Array(n).fill(v.raw));
       busy=true;modal.close();refresh();
-      historyList=[{...source,repeat:n},...historyList].slice(0,10);
+      if(source)historyList=[{...source,repeat:n},...historyList].slice(0,10);
       store("recent",historyList);
       native.print(JSON.stringify(jobs));
     };

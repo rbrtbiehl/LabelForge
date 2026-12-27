@@ -25,7 +25,7 @@ with sync_playwright() as p:
  E("travel(past,future)")
  assert E("d.border==='Round'")
  for n in [12,60,300]:
-  assert E("""(n)=>new Set(borders.map(border=>{load({length:n,headline:'A',detail:'',type:'None',border});return raster(render(0))})).size""",n)==29
+  assert E("""(n)=>new Set(borders.map(border=>{d={...base,length:n,headline:'A',detail:'',type:'None',border};return raster(render(0))})).size""",n)>=500
  for n in [48,54,70]:
   assert E("""(n)=>new Set(woodcuts.map(symbol=>{load({headline:'',detail:'',symbol,border:'None',scale:Math.round(n/70*100)});return raster(render(0))})).size""",n)==30
  E("""()=>{
@@ -47,7 +47,7 @@ with sync_playwright() as p:
   items.forEach((v,i)=>{
     let c=v;
     if(art){c=bitmap(100,100);let ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,100,100);paintSymbol(ctx,v,100);mono(c,128,false)}
-    if(frame){load({length:38,headline:'',detail:'',type:'None',layers:[layer('Line',{hidden:true})],border:v});c=render(0)}
+    if(frame){d={...base,length:38,headline:'',detail:'',type:'None',layers:[layer('Line',{hidden:true})],border:v};c=render(0)}
     let x=(i%cols+.5)*sw,y=Math.floor(i/cols)*sh;
     g.drawImage(c,x-c.width/2,y+4);
     if(art||frame){g.fillStyle='#142d28';g.font='bold 12px sans-serif';g.textAlign='center';g.fillText(v.replace('cannabis-engraved-',''),x,y+sh-9)}

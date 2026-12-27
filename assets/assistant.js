@@ -4,17 +4,17 @@ const aiIcons="cannabis leaf flower-2 sprout sun moon-star citrus cherry grape d
 const aiFaces=["Studio","Oswald","Lora","Anton","Rye","Bungee","Orbitron","Bitter","Lobster","SpaceMono","PermanentMarker","Cinzel"];
 function aiMenu(){
   proposal=null;
-  dialog("Local AI",'<p>Draft a label with Ollama on this device. Only your description and the design instructions go to the local model.</p>'+
+  dialog("Local AI",'<p>Draft with Ollama · '+(read("pair",null)?"paired desktop":"this device")+'. Editing sends quick text and style for review.</p>'+
     '<label>Local model<select id="models"></select></label><label>Describe your label<textarea id="idea" rows="4" maxlength="800" placeholder="A vintage label for house coffee with a date and a coffee cup"></textarea></label>'+
-    '<button class="wide primary" id="make" disabled onclick="generate()">Generate variations</button><button id="drawIcon" disabled class="wide" onclick="drawRequest()">Draw a monochrome icon</button><button class="wide" onclick="saveStyle()">Remember current design style</button><p id="aiStatus" role="status">Looking for local models…</p><div id="result"></div>');
-  const id=++aiSerial;
-  if(native?.ai)native.ai(id,"");
+    '<button class="wide primary" id="make" disabled onclick="generate()">Generate variations</button><button id="drawIcon" disabled class="wide" onclick="drawRequest()">Draw a monochrome icon</button><button class="wide" onclick="saveStyle()">Remember current design style</button><div id="aiExtra"></div><p id="aiStatus" role="status">Looking for local models…</p><div id="result"></div>');
+  aiExtras();const id=++aiSerial;
+  if(native?.ai)askModel(id,"");
   else aiReply(id,"","Open the installed app to use Ollama.");
 }
 function requestBody(model,idea){
   const choice=items=>({type:"string",enum:items});
   const properties={headline:{type:"string",maxLength:34},detail:{type:"string",maxLength:48},
-    symbol:choice([...aiIcons,...woodcuts]),face:choice(aiFaces),border:choice(borders)};
+    symbol:choice([...aiIcons,...woodcuts]),face:choice(aiFaces),border:choice(borders.slice(0,29))};
   return {model,stream:false,think:false,keep_alive:"2m",options:{temperature:0.45,num_ctx:2048,num_predict:230},
     format:{type:"object",properties,required:Object.keys(properties),additionalProperties:false},
     system:"Design one monochrome 12 mm tape label. Return JSON with headline, detail, symbol, face and border. Print only the actual product name as the headline. Design instructions like vintage, jar, leaf art and label must never appear in the printed text. For a house coffee label with weight, headline is House Coffee and detail is {weight}. Prefer Rye for vintage. Use the user's wording. Do not invent facts, dates, medical claims, quantities, percentages or identifiers. Use literal placeholders {weight}, {lot}, {thc}, {cbd}, {harvest}, {strain}, {packed} for missing requested product data. Use empty detail if unnecessary. No emoji.",
@@ -28,9 +28,10 @@ function generate(){
   $("#idea").disabled=true;$("#models").disabled=true;
   $("#result").replaceChildren();
   $("#aiStatus").textContent="Creating a draft locally…";
-  native.ai(++aiSerial,JSON.stringify(requestBody(model,idea)));
+  askModel(++aiSerial,JSON.stringify(requestBody(model,idea)));
 }
 function aiReply(id,raw,error){
+  if(id===statsRequest&&id===aiSerial)return modelStats(raw,error);
   if(id!==aiSerial||!modal.open||!$("#aiStatus"))return;
   const status=$("#aiStatus"),models=$("#models");
   try{
@@ -40,13 +41,14 @@ function aiReply(id,raw,error){
     if(Array.isArray(response.models)){
       const list=response.models.filter(m=>m.size>0&&!m.remote_host&&!m.remote_model&&!/cloud|embed/i.test(m.name));
       if(!list.length)throw Error("No local text models found.");
-      for(const m of list)models.add(new Option(m.name,m.name));
+      for(const m of list)models.add(new Option(m.name+" · "+(m.size/1e9).toFixed(1)+" GB",m.name));
       const preferred=read("localModel","qwen2.5:7b");
       if(list.some(m=>m.name===preferred))models.value=preferred;
       status.textContent="Ready • Review all wording and values before use.";
       return;
     }
     const obj=JSON.parse(response.response);
+    if(id===editSerial){showEdit(obj);return}
     if(id===artRequest){showDrawing(obj);return}
     const clean=(s,n)=>typeof s==="string"?s.replace(/[\u0000-\u001f]/g," ").trim().slice(0,n):"";
     const v={headline:clean(obj.headline,34),detail:clean(obj.detail,48),
@@ -82,7 +84,9 @@ function showAlternates(v){
   const options=[
     {...v,face:"SpaceMono",border:"Square",side:"Right"},
     {...v,face:"Bungee",border:"None",tone:"White on black"},
-    {...v,face:"Lora",border:"Double",type:"None"}
+    {...v,face:"Lora",border:"Double",type:"None"},
+    {...v,face:"Oswald",border:"Round",side:"Right"},
+    {...v,face:"Rye",border:"Dashed",side:"Left"}
   ];
   const preferred=read("preferredStyle",null);
   if(preferred)options.unshift({...v,...preferred});
@@ -109,7 +113,7 @@ function drawRequest(){
     system:"Draw a bold, recognizable black and white icon with at most 16 primitives on a white 96 by 96 canvas. Coordinates x,y and u,v are opposite corners of a solid oval or solid box, or endpoints of a thick line. Layer white shapes over black silhouettes to cut out details. Use margins of 4 pixels. No text. Return shapes only.",prompt:idea};
   $("#make").disabled=$("#drawIcon").disabled=true;
   $("#aiStatus").textContent="Drawing locally…";$("#result").replaceChildren();
-  artRequest=++aiSerial;native.ai(artRequest,JSON.stringify(payload));
+  artRequest=++aiSerial;askModel(artRequest,JSON.stringify(payload));
 }
 let artRequest=-1;
 function showDrawing(obj){

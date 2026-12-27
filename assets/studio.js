@@ -112,8 +112,8 @@ const themes={
 };
 function chooseFace(layerMode=false){
  dialog("Typefaces",'<input id="faceFind" placeholder="Search typefaces" type="search" aria-label="Search typefaces"><div class="samples"></div>');
- const sample=expand(layerMode?d.layers[selected].text:d.headline,idx).slice(0,20)||"LabelForge";
- const target=$(".samples");
+ const sample=expand(layerMode?d.layers[selected].text:d.headline,idx).slice(0,300)||"LabelForge";
+ const target=$(".samples");const custom=document.createElement("input");custom.value=sample;custom.setAttribute("aria-label","Preview wording");custom.oninput=()=>target.querySelectorAll("span").forEach(el=>el.textContent=custom.value);target.before(custom);
  for(const f of ["Studio","Lora","Oswald",...(d.custom?["Imported"]:[]),...Object.keys(faces)]){
    const b=document.createElement("button"),span=document.createElement("span");
    span.style.fontFamily=f;span.textContent=sample;b.dataset.face=faces[f]||f;

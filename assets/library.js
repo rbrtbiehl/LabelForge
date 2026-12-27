@@ -45,7 +45,8 @@ async function recovery(){
   if(!modal.open||$("#title").textContent!=="Recovery & versions")return;
   $("#body").innerHTML='<p>Last 15 snapshots on this device. Open a draft or recover individual items. Clearing app data removes these copies.</p>'+
     '<label><input class="tick" type="checkbox" '+(read("autoBackup",true)?"checked":"")+' onchange="store(\'autoBackup\',this.checked);scheduleBackup()"> Automatic local backups</label>'+
-    btn("Save snapshot now","previousSnapshot='';snapshot().then(recovery)")+
+    '<label><input class="tick" type="checkbox" '+(read("scheduled",false)?"checked":"")+' onchange="store(&quot;scheduled&quot;,this.checked)"> Also check every 15 minutes while open (automatic backups required)</label>'+
+    btn("Save snapshot now" ,"previousSnapshot='';snapshot().then(recovery)")+
     '<p>'+esc(recoveryError)+'</p>'+timeline.map((v,i)=>'<details><summary>'+esc(new Date(v.time).toLocaleString())+' · '+esc(v.draft.headline||"Draft")+' · '+v.saved.length+' saved</summary>'+
       btn("Open draft","load(timeline["+i+"].draft)")+
       (v.recovered?btn("Open recovered draft","load(timeline["+i+"].recovered)"):"")+

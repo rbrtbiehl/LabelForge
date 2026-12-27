@@ -20,7 +20,7 @@ class Smoke(Studio):
         try:
             val=w.evaluate_javascript_finish(r).to_string()
             print(val)
-            self.passed=val.startswith('[true,479,')
+            self.passed=val.startswith('[true,1631,')
         finally:self.quit()
 if __name__=='__main__':
     GLib.set_prgname('labelforge-check')

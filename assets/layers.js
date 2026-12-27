@@ -3,13 +3,13 @@ let selected=0, moving=null;
 const imageCache=new Map();
 const layerKinds=["Text","Icon","Logo","QR","Barcode","Box","Line","Oval"];
 function layer(kind,props={}){
-  return {curve:"Straight",kind,x:50,y:44,w:kind==="Text"?160:60,h:kind==="Text"?30:kind==="Line"?4:60,
+  return {group:0,curve:"Straight",kind,x:50,y:44,w:kind==="Text"?160:60,h:kind==="Text"?30:kind==="Line"?4:60,
     angle:0,hidden:false,locked:false,text:kind==="Text"?"Text":"1234",face:"Studio",symbol:"star",art:"",...props};
 }
 function validateLayers(items){
   if(!Array.isArray(items)||items.length>40)throw Error("Invalid layers");
   return items.map(v=>{
-    v={curve:"Straight",...v};
+    v={group:0,curve:"Straight",...v};if(!Number.isSafeInteger(v.group)||v.group<0)throw Error("Invalid group");
     if(!["Straight","Top","Bottom","Circle"].includes(v.curve))throw Error("Invalid text curve");
     if(!layerKinds.includes(v.kind)||!Object.hasOwn(icons,v.symbol)||
       !["Studio","Oswald","Lora","serif","sans-serif","monospace","Imported",...Object.keys(faces)].includes(v.face)
@@ -74,7 +74,7 @@ function moveLayer(step){
   items.splice(pos,0,...items.splice(selected,1));setLayers(items,pos);
 }
 function duplicateLayer(){
-  const v=d.layers[selected];addLayer(v.kind,{...v,x:Math.min(97,v.x+3),y:Math.min(80,v.y+6),locked:false});
+  const v=d.layers[selected];if(v.group)return duplicateGroup(v.group);addLayer(v.kind,{...v,x:Math.min(97,v.x+3),y:Math.min(80,v.y+6),locked:false});
 }
 function removeLayer(){
   if(d.layers.length===1)return notice("Keep one layer or return to Quick edit");
@@ -95,12 +95,12 @@ function layerPanel(){
   const v=d.layers[selected];
   panel.innerHTML='<div class="layerTools">'+layerKinds.map(kind=>btn("+ "+kind,kind==="Logo"?"picture(true)":"addLayer(\'"+kind+"\')")).join("")+'</div>'+
     '<label><input type="checkbox" class="tick" '+(read("snap",false)?"checked":"")+' onchange="store(&quot;snap&quot;,this.checked);guides()"> Snap to mm grid & centers</label>'+
-    '<p>Drag an item to move it. Drag its blue corner to resize.</p><h3>Layers • front to back</h3><div class="stack">'+d.layers.map((l,i)=>
+    '<p>Drag an item to move it. Drag its blue corner to resize.</p>'+btn("Select multiple · Group · Align","arrange()")+'<h3>Layers • front to back</h3><div class="stack">'+d.layers.map((l,i)=>
     btn((i+1)+" · "+l.kind+" "+esc(l.kind==="Icon"?l.symbol:l.kind==="Text"?l.text.slice(0,24):"")+(l.hidden?" · hidden":"")+(l.locked?" · locked":""),"selected="+i+";layerPanel();selectionBox()",selected===i?"picked":"")).reverse().join("")+'</div>'+
     grid(btn(v.locked?"Unlock":"Lock","updateLayer({locked:!d.layers[selected].locked},true)"),btn("Duplicate","duplicateLayer()"))+
     (v.locked?"":grid(btn(v.hidden?"Show":"Hide","updateLayer({hidden:!d.layers[selected].hidden},true)"),btn("Remove","removeLayer()"),btn("Bring forward","moveLayer(1)"),btn("Send backward","moveLayer(-1)"))+
     (["Text","QR","Barcode"].includes(v.kind)?'<label>'+v.kind+' content<input maxlength="300" value="'+esc(v.text)+'" oninput="updateLayer({text:this.value})" ></label>':"")+
-    (v.kind==="Logo"?btn("Remove background","cleanImage(true)"):"")+
+    (v.kind==="Logo"?btn("Image studio","imageStudio(true)")+btn("Remove background","cleanImage(true)"):"")+
     (v.kind==="Text"?'<label>Text path<select onchange="updateLayer({curve:this.value},true)">'+["Straight","Top","Bottom","Circle"].map(k=>'<option '+(k===v.curve?"selected":"")+'>'+k+'</option>').join("")+'</select></label>':"")+
     (v.kind==="Text"?btn("Font · "+esc(faces[v.face]||v.face),"chooseFace(true)"):"")+
     grid(numberControl("x","Center X (%)",0,100,.25),numberControl("y","Center Y (dots)",0,88),numberControl("w","Width (dots)",1,2400),numberControl("h","Height (dots)",1,88),numberControl("angle","Rotation (°)",-180,180),btn("Center","updateLayer({x:50,y:44},true)"))+
@@ -130,6 +130,7 @@ function drawLayers(x,w,n){
         if(l.curve&&l.curve!=="Straight"){bendText(x,l,t);continue}
         const m=x.measureText(t),mw=m.actualBoundingBoxRight+m.actualBoundingBoxLeft,mh=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
         const s=Math.min(1,l.w/Math.max(mw,1),l.h/Math.max(mh,1));
+        x.canvas.minText=Math.min(x.canvas.minText,s*l.h);
         if(s*l.h<9)clipped=true;
         x.scale(s,s);x.fillText(t,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
       }else if(l.kind==="Line")x.fillRect(a,b,l.w,l.h);
@@ -192,7 +193,7 @@ function beginMove(e){
       moving={x,y,l,resize:true};remember();tape.setPointerCapture(e.pointerId);return;
     }
     if(Math.abs(u)>l.w/2+2||Math.abs(v)>l.h/2+2)continue;
-    selected=i;moving={x,y,l};remember();tape.setPointerCapture(e.pointerId);switchTab(4);return;
+    selected=i;moving={x,y,l,original:d.layers};remember();tape.setPointerCapture(e.pointerId);switchTab(4);return;
   }
 }
 function doMove(e){
@@ -205,5 +206,5 @@ function doMove(e){
     item.w=Math.min(2400,Math.max(2,Math.round(l.w+2*(dx*Math.cos(a)+dy*Math.sin(a)))));
     item.h=Math.min(88,Math.max(2,Math.round(l.h+2*(dy*Math.cos(a)-dx*Math.sin(a)))));
   }
-  d={...d,layers:d.layers.map((v,i)=>i===selected?item:v)};refresh();
+  if(l.group&&!moving.resize){d={...d,layers:shiftGroup(moving.original,l.group,item.x-l.x,item.y-l.y)}}else d={...d,layers:d.layers.map((v,i)=>i===selected?item:v)};refresh();
 }

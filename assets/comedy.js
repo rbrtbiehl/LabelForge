@@ -74,14 +74,14 @@ const cast={
  parcel:"M9 29L25 10H75L91 29V91H9Z|M9 29H91M42 11L38 29H62L58 11M18 82H31"
  }};
 const heads=Object.assign({},...Object.values(cast));
-const looks=["wide","sleepy","angry","cool","dizzy","love","wink","suspicious","starry","laughing","sideeye","shocked"];
-const mouths=["grin","tongue","gasp","smirk","frown"];
+const looks=["wide","sleepy","angry","cool","dizzy","love","wink","suspicious","starry","laughing","sideeye","shocked","delighted","robot","vacant","wonky","pirate","square","closed","spark","squint","glare"];
+const mouths=["grin","tongue","gasp","smirk","frown","teeth","pout","whistle"];
 const comicKeys=[];
 // Interleave the categories and expressions for a varied first page.
 const families=Object.keys(cast);
-for(let pass=0;pass<60;pass++)for(let j=0;j<64;j++){
- const name=Object.keys(cast[families[j%4]])[Math.floor(j/4)],m=(pass+j*13)%60;
- const key=["comic",name,looks[m%12],mouths[Math.floor(m/12)]].join("-");
+for(let pass=0;pass<176;pass++)for(let j=0;j<64;j++){
+ const name=Object.keys(cast[families[j%4]])[Math.floor(j/4)],m=(pass+j*13)%176;
+ const key=["comic",name,looks[m%22],mouths[Math.floor(m/22)]].join("-");
  icons[key]="•";comicKeys.push(key);
 }
 function comic(g,key,size){
@@ -101,6 +101,16 @@ function comic(g,key,size){
  for(const sign of [-1,1]){
   g.save();g.translate(14*sign,0);g.scale(sign,1);
   switch(look){
+  case "delighted":path("M-10 4L0 -7L10 4",false,5);break;
+  case "robot":path("M-10 -7H10V7H-10Z",true);path("M-5 0H6",false,3,"white");break;
+  case "vacant":dot(0,0,8);dot(0,0,5,"white");break;
+  case "wonky":dot(0,0,sign===1?11:4);if(sign===1)dot(0,-3,4,"white");break;
+  case "pirate":if(sign<0)dot(0,0,4);else{dot(0,0,10);path("M-16 -12L17 8")}break;
+  case "square":path("M-8 -8H8V8H-8Z");dot(0,0,3);break;
+  case "closed":path("M-9 0H9",false,5);break;
+  case "spark":path("M0 -11L3 -3L11 0L3 3L0 10L-3 3L-11 0L-3 -3Z",true);break;
+  case "squint":path("M8 -6L-7 1L8 6");break;
+  case "glare":path("M-10 -5H10M-6 -4Q0 13 6 -4");break;
   case "wide":dot(0,0,7);dot(-2,-2,2.5,"white");break;
   case "sleepy":path("M-8 0Q0 8 8 0M-5 -6L5 -6");break;
   case "angry":path("M-9 -1L8 -10",false,5);dot(1,3,4);break;
@@ -116,6 +126,9 @@ function comic(g,key,size){
   }
   g.restore();
  }
+ if(mouth==="teeth"){path("M-13 13H13V22H-13Z");path("M0 14V21",false,2)}
+ if(mouth==="pout")path("M-9 17L0 14L9 17L0 22Z",true);
+ if(mouth==="whistle"){dot(7,17,6);dot(7,17,2.5,"white");path("M-10 14L1 17")}
  if(mouth==="grin")path("M-13 12H13Q0 35 -13 12Z",true);
  if(mouth==="tongue"){path("M-12 13H12M-5 14V19Q0 29 6 19V14");path("M0 15V19",false,2)}
  if(mouth==="gasp")dot(0,17,6);

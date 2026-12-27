@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 REPOSITORY = 'rbrtbiehl/LabelForge'
 RELEASES = 'https://github.com/'+REPOSITORY+'/releases'
-CURRENT = (1,1,1)
+CURRENT = (1,5,0)
 LIMIT = 64*1024*1024
 
 class Redirect(urllib.request.HTTPRedirectHandler):
@@ -68,3 +68,10 @@ def download(tag):
         return target.as_uri()
     finally:
         path.unlink(missing_ok=True)
+
+def beta():
+    try:
+        items=json.loads(fetch('https://api.github.com/repos/'+REPOSITORY+'/releases?per_page=20',1048576))
+        return next((r['tag_name'] for r in items if r.get('prerelease') and not r.get('draft') and re.fullmatch(r'v\d+\.\d+\.\d+-beta\.\d+',r['tag_name'])),'')
+    except Exception:
+        return 'error'

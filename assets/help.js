@@ -57,7 +57,7 @@ const helpTopics=[
   ["Local AI with Ollama",[
     "Start Ollama with an installed text model on the same device. Open Local AI, choose a model and describe the label. Try a vintage coffee label with a lot field.",
     "Generate variations offers editable layouts. Draw a monochrome icon works best with simple shapes. Check all generated wording, numbers and artwork before applying.",
-    "The app connects to 127.0.0.1 on port 11434. On Android this means the phone unless you configure the USB route described in the README. No model is bundled."
+    "Unless paired to a desktop the app connects to 127.0.0.1 on port 11434. On Android this means the phone unless you configure the USB route described in the README. No model is bundled."
   ]],
   ["Updates and troubleshooting",[
     "Tools → Check for updates shows the installed version. Choose Install to verify the download and open the system installer, or Later to defer. Back up first. Android may request permission to install from LabelForge.",

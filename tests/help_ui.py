@@ -17,8 +17,8 @@ with sync_playwright() as p:
  for width in [320,390,1050]:
   page.set_viewport_size(dict(width=width,height=720))
   page.get_by_role("button",name="Tools",exact=True).click()
-  page.get_by_text("Help & how-to · 1.1.1").click()
-  assert E("document.querySelectorAll('#helpResults details').length===12")
+  page.get_by_text("Help & how-to · 1.5.0").click()
+  assert E("document.querySelectorAll('#helpResults details').length===19")
   for q,expected in [('fading','Faded'),('lid','Connect'),('backup','Backups'),('CSV','Copies'),('Ollama','Local AI'),('unknown query','No results')]:
    page.fill('#helpQuery',q)
    assert expected in E("$('#body').textContent"),q

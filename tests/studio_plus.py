@@ -53,7 +53,7 @@ with sync_playwright() as p:
  E("queueCurrent();cancelHeld(0)")
  assert E("!read('held',[]).length")
  E("load({});aiMenu();aiReply(aiSerial,JSON.stringify({models:[{name:'model',size:2}]}),'');$('#idea').value='a tree';native.ai=()=>{};generate();aiReply(aiSerial,JSON.stringify({response:JSON.stringify({headline:'TREE',symbol:'leaf',face:'Studio'})}),'')")
- assert E("$('#result').querySelectorAll('canvas').length===4")
+ assert E("$('#result').querySelectorAll('canvas').length===6")
  E("drawRequest();aiReply(aiSerial,JSON.stringify({response:JSON.stringify({shapes:[{kind:'oval',x:6,y:6,u:88,v:88,color:'black'}]})}),'');$('#result button').click()")
  assert E("d.type==='Logo'&&d.art.startsWith('data:image/png')")
  E("load({headline:'{strain}',strain:'Sample',rows:'row',repeat:4});saveDesign();$('#folder').value='My jars';commit(true);openTemplates('My templates');$('#cards button').click()")

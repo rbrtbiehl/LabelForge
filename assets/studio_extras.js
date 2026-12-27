@@ -2,7 +2,7 @@
 function fullPreview(){
   try{
     const c=render(idx);
-    dialog("Preview · "+(c.width/8)+" × 12 mm",'<div id="fullPreview"><div></div></div>'+grid(btn("Fit","zoomPreview(0)"),btn("2×","zoomPreview(2)"),btn("4×","zoomPreview(4)")));
+    dialog("Preview · "+(c.width/8)+" × 12 mm",'<div id="fullPreview"><div></div></div>'+btn("Actual size · Calibrate","actualSize()")+grid(btn("Fit","zoomPreview(0)"),btn("2×","zoomPreview(2)"),btn("4×","zoomPreview(4)")));
     $("#fullPreview div").append(c);
   }catch(e){notice(e.message)}
 }
@@ -87,6 +87,7 @@ function cleanImage(layerMode){
 function exportMenu(){
   dialog("Export & system printers",'<p>Full resolution. PDF and SVG preserve the dot pattern. Scale proportionally for other tape widths and use the printer’s own driver.</p><label>Output width<select id="mediaWidth">'+[12,6,9,14,15,18,24,30,40,50].map(n=>'<option value="'+n+'">'+n+' mm</option>').join("")+'</select></label>'+
     grid(btn("PDF","vectorFile('pdf')"),btn("SVG","vectorFile('svg')"))+btn("PNG · original pixels","png()")+
+    (native?.exportFile?"<p>Raw thermal files · 96 dots across, 203 dpi, current label only. Verify media and driver before use.</p>"+grid(btn("Zebra ZPL","thermalFile(\x27zpl\x27)"),btn("ESC/POS raster","thermalFile(\x27bin\x27)")):"")+
     (native?.systemPrint?'<h3>System printer · current label only</h3><p>Use a driver installed on this device. Check the paper size and copies in the system dialog. This bypasses the Bluetooth queue.</p><div id="systemPreview"></div>'+btn("Review system print","systemReview()"):""));
 }
 function vectorFile(fmt){
