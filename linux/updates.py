@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 REPOSITORY = 'rbrtbiehl/LabelForge'
 RELEASES = 'https://github.com/'+REPOSITORY+'/releases'
-CURRENT = (1,5,0)
+CURRENT = (1,5,1)
 LIMIT = 64*1024*1024
 
 class Redirect(urllib.request.HTTPRedirectHandler):

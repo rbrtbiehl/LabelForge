@@ -50,3 +50,15 @@ for width in (96,319,320,321,2400):
     assert all(0<delay<=.006 for delay in clock.delays[7:step-1])
     assert abs(sum(clock.delays[:step])-(7*.12+chunks*.022+3))<1e-6
 print("PASS • raster continuity and unchanged between-label timing budget")
+
+for ms in (6,7,8,9):
+    clock=Clock()
+    out=[]
+    transmit([strip],out.append,clock,ms)
+    assert all(delay==ms/1000 for delay in clock.delays[7:-1])
+    assert abs(sum(clock.delays)-(7*.12+chunks*.022+3))<1e-6
+for bad in (None,True,5,10,22,6.5):
+    try: transmit([strip],out.append,Clock(),bad)
+    except ValueError: pass
+    else: raise AssertionError(bad)
+print('PASS • packet spacing bounds and unchanged batch budget')

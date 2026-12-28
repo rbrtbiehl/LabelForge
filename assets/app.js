@@ -465,7 +465,7 @@ function render(n, c = bitmap(1, 96)) {
   line(a || b, h1, 44 - h2 / 2);
   if (h2) line(b, h2, 44 + (band - h2) / 2);
   if(free)drawLayers(x,w,n);
-  mono(c,profile().density,false);
+  finishArtwork(c,d,profile());
   if (d.tone !== "Black on white") {
     x.globalCompositeOperation = "difference";
     x.fillStyle = "white";
@@ -1023,21 +1023,23 @@ function review(){
   }catch(e){notice(e.message);return}
   reviewItems(designs,d,d.repeat,null);
 }
-function reviewItems(designs,source,copies,heldIndex){
-  const unique=designs.length,max=Math.floor(50/unique);
+function reviewItems(designs,source,copies,heldIndex,comparison=false,pacing=profile().pace||6){
+  const unique=designs.length,max=comparison?1:Math.floor(50/unique);
   dialog("Review print",
+    '<p>'+esc(comparison?"One comparison strip":heldIndex===null?artSummary(d,profile()):"Saved pixels")+' · '+pacing+' ms BLE · Classic uses its own timing</p>'+
     '<label for="quantity">'+(unique===1?"Quantity":"Copies of each label")+'</label>'+
     '<div class="qty"><button id="minus" aria-label="Decrease quantity">−</button><input id="quantity" type="number" inputmode="numeric" step="1" min="1" max="'+max+'" value="'+copies+'"><button id="plus" aria-label="Increase quantity">+</button></div>'+
     '<div id="quality"></div><p id="estimate" role="status"></p><div id="printAction"></div><p id="printStatus"></p>'+
-    (heldIndex===undefined?"<p>Exact reprint · original dates and codes</p>":heldIndex===null?btn("Hold in queue","queueCurrent()"):"<p>Held artwork · original raster, current tape rates</p>")+
-    (heldIndex===null?grid(btn("View queue","queueMenu()"),btn("Other printers","exportMenu()")):btn("View queue","queueMenu()"))+
+    (comparison?"":heldIndex===undefined?"<p>Exact reprint · original dates and codes</p>":heldIndex===null?btn("Hold in queue","queueCurrent()"):"<p>Held artwork · original raster, current tape rates</p>")+
+    (comparison?"":heldIndex===null?grid(btn("View queue","queueMenu()"),btn("Other printers","exportMenu()")):btn("View queue","queueMenu()"))+
     '<p>Check the preview before sending. Bluetooth delivery does not confirm tape output.</p>'+
     designs.map((item,i)=>'<p>Label '+(i+1)+' • '+item.mm+' mm <b class="copies"></b></p><img style="max-width:100%" src="'+item.image+'">').join(""));
   qualityReport(designs);
   const q=$("#quantity"),action=$("#printAction");
+  if(comparison)q.disabled=true;
   let sent=false;
   function valid(){return Number.isInteger(q.valueAsNumber)&&q.valueAsNumber>=1&&q.valueAsNumber<=max}
-  window.queueCurrent=()=>{if(valid()&&!sent&&heldIndex===null)holdJob(designs,q.valueAsNumber)};
+  window.queueCurrent=()=>{if(!comparison&&valid()&&!sent&&heldIndex===null)holdJob(designs,q.valueAsNumber)};
   function sync(){
     const n=q.valueAsNumber,ok=valid(),count=n*unique;
     $("#minus").disabled=!ok||n<=1;
@@ -1054,13 +1056,14 @@ function reviewItems(designs,source,copies,heldIndex){
     button.onclick=()=>{
       if(button.parentNode!==action||!modal.open||busy||sent||!valid()||n!==q.valueAsNumber)return;
       if(!connected){if(!ready)connect();return}
-      if(!ready||!reserveJob(designs,n,heldIndex??null,source||{name:"Reprint"}))return;
+      if(!ready||!reserveJob(designs,n,heldIndex??null,source||{name:comparison?"Quality comparison":"Reprint"}))return;
       sent=true;button.disabled=true;
       const jobs=designs.flatMap(v=>Array(n).fill(v.raw));
       busy=true;modal.close();refresh();
       if(source)historyList=[{...source,repeat:n},...historyList].slice(0,10);
       store("recent",historyList);
-      native.print(JSON.stringify(jobs));
+      if(native.printPaced)native.printPaced(JSON.stringify(jobs),pacing);
+      else native.print(JSON.stringify(jobs));
     };
     action.replaceChildren(button);
     $("#printStatus").textContent=$("#status").textContent+" · "+statusSummary();

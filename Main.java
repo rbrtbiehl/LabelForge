@@ -64,7 +64,7 @@ public class Main extends Activity {
  ArrayAdapter<String> names;
  AlertDialog list;
  ArrayDeque<byte[]> packets=new ArrayDeque<>();
- int feedReserveMs;
+ int feedReserveMs,packetMs=P12Wire.RASTER_PAUSE_MS;
  boolean busy,waiting;
  String log="";
  static final String HOME="https://forge.invalid/";
@@ -389,7 +389,8 @@ public class Main extends Activity {
    try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,name),2);}
    catch(ActivityNotFoundException e){export=null;update("No document picker available");}
   });}
-  @JavascriptInterface public void print(String data){h.post(()->send(data));}
+  @JavascriptInterface public void print(String data){printPaced(data,P12Wire.RASTER_PAUSE_MS);}
+  @JavascriptInterface public void printPaced(String data,int ms){h.post(()->send(data,ms));}
  }
  boolean isP12(String name){return name!=null&&java.util.regex.Pattern.compile("(?i)(?<![a-z0-9])P12(?![0-9])").matcher(name).find();}
  void scan(){
@@ -501,13 +502,14 @@ public class Main extends Activity {
    h.removeCallbacks(timeout);waiting=false;
    if(status!=0){close("Write failed "+status);return;}
    boolean fullChunk=packets.remove().length==20;
-   if(fullChunk)feedReserveMs+=P12Wire.RESERVE_MS;
-   h.postDelayed(pump,fullChunk?P12Wire.RASTER_PAUSE_MS:120);
+   if(fullChunk)feedReserveMs+=P12Wire.reserve(packetMs);
+   h.postDelayed(pump,fullChunk?packetMs:120);
   });}
  };
- void send(String data){
+ void send(String data,int ms){
   if(busy||probing||!connected()){update("Connect to a P12 first");return;}
   try{
+   packetMs=P12Wire.pause(ms);
    JSONArray jobs=new JSONArray(data);if(jobs.length()<1||jobs.length()>50)throw new Exception();
    for(int j=0;j<jobs.length();j++){
     P12Wire.append(packets,android.util.Base64.decode(jobs.getString(j),0));

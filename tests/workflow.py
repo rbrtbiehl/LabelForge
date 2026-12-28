@@ -13,7 +13,7 @@ with sync_playwright() as p:
  page.wait_for_function('fontsReady')
  E=page.evaluate
  page.set_default_timeout(5000)
- E("""()=>{native.linux=true;native.camera=()=>{};native.beta=id=>betaResult(id,'v1.6.0-beta.1');native.updates=id=>updateResult(id,'v1.5.0');checkUpdates()}""")
+ E("""()=>{native.linux=true;native.camera=()=>{};native.beta=id=>betaResult(id,'v1.6.0-beta.1');native.updates=id=>updateResult(id,'v1.5.1');checkUpdates()}""")
  page.select_option('#channel','Beta')
  assert E("$('#updateStatus').textContent.includes('beta.1')&&!$('#installUpdate')")
  E("modal.close();tapeInventory();saveRoll();window.fakeJob={time:Date.now()+1,profile:profile().name,mm:60};deductRoll(fakeJob,true);deductRoll(fakeJob,true)")

@@ -27,7 +27,13 @@ def validate(jobs):
 RASTER_PAUSE = .006
 POST_FEED_RESERVE = .022 - RASTER_PAUSE
 
-def transmit(labels,write,stop):
+def pacing(ms):
+    if type(ms) is not int or ms not in (6, 7, 8, 9):
+        raise ValueError("Invalid P12 packet delay")
+    return ms / 1000
+
+def transmit(labels,write,stop,delay_ms=6):
+    pause = pacing(delay_ms)
     for data in labels:
         header = bytes.fromhex('1b401d7630000c00') + (len(data)//12).to_bytes(2,'little')
         def packet(chunk,delay):
@@ -39,8 +45,8 @@ def transmit(labels,write,stop):
         for chunk in INIT+[header]:
             packet(chunk,.12)
         for offset in range(0,len(data),20):
-            packet(data[offset:offset+20],RASTER_PAUSE)
-        packet(FEED,3 + ((len(data)+19)//20)*POST_FEED_RESERVE)
+            packet(data[offset:offset+20],pause)
+        packet(FEED,3 + ((len(data)+19)//20)*(.022-pause))
 
 
 def candidates(objects):

@@ -1,6 +1,10 @@
 "use strict";
-const standardProfile={name:"Default P12",feed:0,price:0,metres:4,density:128,shift:0};
-function profile(){return {...standardProfile,...read("printerProfile",{})}}
+const standardProfile={name:"Default P12",feed:0,price:0,metres:4,density:192,shift:0,quality:"Maximum Black",fine:true,pace:6,cartridge:""};
+function profile(){
+  const saved=read("printerProfile",null);
+  if(!saved)return {...standardProfile};
+  return {...standardProfile,quality:"Custom",fine:false,...saved};
+}
 let deviceStatus={},activeRequest=null,checkingDevice=false;
 function deviceReport(packet){
   if(!ready||!Array.isArray(packet))return;
@@ -27,19 +31,21 @@ function printerSettings(){
     '<p>Experimental Bluetooth readings. Check the cartridge and lid before sending.</p>'+
     '<label><input type="checkbox" class="tick" id="reconnect" '+(read("reconnect",false)?"checked":"")+' onchange="store(\'reconnect\',this.checked)"> Reconnect last BLE printer at launch</label>'+
     '<p>Choose a printer manually once. Reconnection never sends a job.</p>'+
-    list.map((v,i)=>btn(esc(v.name),"useProfile("+i+")")).join("")+
+    list.map((v,i)=>btn(esc(v.name+(v.cartridge?" · "+v.cartridge:"")),"useProfile("+i+")")).join("")+
     '<label>Profile name<input maxlength="60" id="profileName" value="'+esc(p.name)+'"></label>'+
     grid(number("price","Roll price ($)",0,9999,.01),number("metres","Roll length (m)",.1,1000,.1),number("feed","Extra feed per strip (mm)",0,200,.1),number("shift","Side shift (dots)",-12,12))+
-    number("density","Artwork darkness · 128 normal",60,200)+
-    '<p>Changes the black threshold of the artwork. Printer heat stays unchanged. Use 128 for codes.</p>'+
+    qualityControls(p,number)+
+    btn("Compare four weights on one strip","compareWeights()")+
     grid(btn("Save & use","saveProfile()","primary"),btn("Calibration","calibration()"))+
     btn("Reset to default","store('printerProfile',standardProfile);refresh();printerSettings()")+
     btn("Other widths · PDF or SVG","exportMenu()"));
 }
 function useProfile(i){if(store("printerProfile",read("profiles",[])[i])){refresh();printerSettings()}}
 function saveProfile(){
-  const p={name:$("#profileName").value.trim()};
+  const p={name:$("#profileName").value.trim(),...readQuality()};
   if(!p.name)return notice("Enter a profile name");
+  const existing=read("profiles",[]).find(v=>v.name===p.name);
+  if(existing&&(existing.cartridge||"")!==p.cartridge&&!confirm("Replace this profile with a different cartridge? Give it another name to keep both."))return;
   for(const el of document.querySelectorAll("#body input[id^=pf_]")){
     if(!el.checkValidity()||!Number.isFinite(el.valueAsNumber))return notice("Check "+el.parentElement.textContent);
     p[el.id.slice(3)]=el.valueAsNumber;

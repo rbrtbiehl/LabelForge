@@ -7,6 +7,11 @@ import java.util.Arrays;
 final class P12Wire {
  static final int RASTER_PAUSE_MS = 6;
  static final int RESERVE_MS = 22 - RASTER_PAUSE_MS;
+ static int pause(int ms){
+  if(ms<6||ms>9)throw new IllegalArgumentException("Invalid P12 packet delay");
+  return ms;
+ }
+ static int reserve(int ms){return 22-pause(ms);}
  static byte[] hex(String s) {
   byte[] b=new byte[s.length()/2];
   for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);

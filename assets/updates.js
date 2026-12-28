@@ -1,5 +1,5 @@
 "use strict";
-const installedVersion="1.5.0";
+const installedVersion="1.5.1";
 let checkSerial=0, startupToken=0, installing=false, offered="";
 const startupEnabled=()=>localStorage.getItem("checkAtLaunch")!=="off";
 

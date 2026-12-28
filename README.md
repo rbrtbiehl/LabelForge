@@ -1,14 +1,24 @@
-# LabelForge 1.5.0 · Current stable
+# LabelForge 1.5.1 · Current stable
 
 Design and print monochrome labels on Linux Mint and Android. The editor works offline with 1,631 templates, 507 typefaces and 31 collections. Open **Tools → Learn** for a walkthrough or **Tools → Help & how-to** for searchable instructions.
 
-[Linux installer](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/LabelForge-1.5.0.deb) · [Android APK](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/LabelForge-1.5.0.apk) · [Optional template packs](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/LabelForge-1.5.0-packs.zip) · [Checksums](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.0/SHA256SUMS)
+[Linux installer](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.1/LabelForge-1.5.1.deb) · [Android APK](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.1/LabelForge-1.5.1.apk) · [Optional template packs](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.1/LabelForge-1.5.1-packs.zip) · [Checksums](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.1/SHA256SUMS) · [Comparison PNG](https://github.com/rbrtbiehl/LabelForge/releases/download/v1.5.1/LabelForge-1.5.1-quality.png)
 
 Export a backup before upgrading. The packs duplicate built-in categories. Extract and import individual JSON files only if you want editable library copies. On Linux, run `./Preview.sh` from the source folder to try a separate library and printer settings.
 
+## New in 1.5.1
+
+Open **Tools → Printer & tape** and choose **D · Maximum Black** (the default for new setups) and **6 ms**. Select **Save & use** to apply your choice. Existing profiles keep their settings. Use a separate profile name for each cartridge.
+
+**Compare four weights on one strip** previews Economy, Standard, High Quality and Maximum Black. Save the PNG to compare in Print Master at 64 × 12 mm, with scaling and filters disabled where possible. Review one strip requires an explicit send. Look for open spaces in 8 and B, continuous lines and matching black blocks. Choose the clearest type. Maximum Black can close small gaps.
+
+The presets change artwork coverage. They cannot increase the heat of a solid black dot. QR and barcode designs use Standard. The experimental 7–9 ms settings space Bluetooth LE writes farther apart and can cause fading. They do not set motor speed. The six setup writes match the [published Print Master initialization capture](https://github.com/PepperPhil/phomemo_p12/blob/master/phomemo/print_p12.py).
+
+QR and barcode designs use Standard to preserve gaps. Inverted designs and logos skip thin-stroke reinforcement. Bluetooth LE packet spacing is adjustable from 6 to 9 ms. It does not control the motor. Longer gaps may cause fading.
+
 ### Testing status
 
-The Linux editor and local Ollama workflow have been tested on desktop. The Android APK was signed and the print packets compared against Linux. Physical Android operation, camera capture, cross-device sync and the new thermal exports still need hardware testing. The earlier 40 mm and 60 mm Linux P12 strips passed. Check a single strip before printing a batch.
+The Linux editor and local Ollama workflow have been tested on desktop. The Android APK was signed and the print packets compared against Linux. Physical Android operation, camera capture, cross-device sync and the new thermal exports still need hardware testing. Physical Linux P12 tests covered all four weights and detailed strips at 6, 7 and 8 ms. C and D gave the clearest lettering on the tested cartridge. The three timings looked similar. Check a single strip before printing a batch.
 
 ## New in 1.5.0
 

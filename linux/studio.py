@@ -5,13 +5,13 @@ gi.require_version('Gtk','3.0')
 gi.require_version('WebKit2','4.1')
 from gi.repository import Gtk, GLib, WebKit2 as WK
 import local_ai, updates, companion
-from p12 import Printer, transmit, validate
+from p12 import Printer, transmit, validate, pacing
 
 HOME = (Path(__file__).resolve().parents[1]/'assets/index.html').as_uri()
 BRIDGE = """
 const post=(action,...args)=>window.webkit.messageHandlers.forge.postMessage(JSON.stringify([action,...args]));
 window.Forge={linux:true,camera:()=>post('camera'),recognize:(...args)=>post('recognize',...args),beta:id=>post('beta',id),paired:(...args)=>post("paired",...args),reconnect:()=>post("reconnect"),probe:()=>post("probe"),installUpdate:v=>post("installUpdate",v),updates:id=>post('updates',id),releases:()=>post('releases'),ai:(id,data)=>post('ai',id,data),connect:()=>post('connect'),stop:()=>post('stop'),
- systemPrint:(data,mm,dots)=>post("system",data,mm,dots),exportFile:(data,fmt)=>post("export",data,fmt),print:data=>post('print',data),save:(data,png)=>post('save',data,png)};
+ systemPrint:(data,mm,dots)=>post("system",data,mm,dots),exportFile:(data,fmt)=>post("export",data,fmt),printPaced:(data,ms)=>post('print',data,ms),print:data=>post('print',data),save:(data,png)=>post('save',data,png)};
 """
 
 class Studio(Gtk.Application):
@@ -215,6 +215,8 @@ class Studio(Gtk.Application):
                 self.status('Connect a P12 first')
                 return
             try:
+                ms = args[1] if len(args)>1 else 6
+                pacing(ms)
                 labels = validate(json.loads(args[0]))
             except ValueError as e:
                 self.status(str(e))
@@ -222,7 +224,7 @@ class Studio(Gtk.Application):
             self.cancel.clear()
             self.sending = True
             self.status(f'Sending {len(labels)} label(s)…')
-            self.run_task(lambda:transmit(labels,self.printer.write,self.cancel),
+            self.run_task(lambda:transmit(labels,self.printer.write,self.cancel,ms),
                           lambda _:self.status('Sent via Bluetooth • check printed tape'))
 
     def system_dialog(self,data,mm,dots):
